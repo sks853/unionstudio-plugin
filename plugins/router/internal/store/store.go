@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -323,9 +324,16 @@ func validateAddr(field, v string) error {
 	return nil
 }
 
+// idPattern 限制上游 id 的字符集：id 会出现在接口路径、配置键与页面按钮里，
+// 空格、感叹号、斜杠之类一路走下去只会在别处炸。
+var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
 func validateUpstream(u *Upstream) error {
 	if strings.TrimSpace(u.ID) == "" {
 		return errors.New("id 不能为空")
+	}
+	if !idPattern.MatchString(u.ID) {
+		return fmt.Errorf("id 只能用字母数字与 . _ -，且以字母数字开头、最长 64 位，当前 %q", u.ID)
 	}
 	if !strings.HasPrefix(u.BaseURL, "http://") && !strings.HasPrefix(u.BaseURL, "https://") {
 		return fmt.Errorf("base_url 必须以 http:// 或 https:// 开头: %q", u.BaseURL)
@@ -501,6 +509,9 @@ func (s *Store) Put(u *Upstream) error {
 	return s.saveOrRestore(prev)
 }
 
+// ErrUpstreamNotFound 让接口层把「不存在」和「写盘失败」分开回不同的状态码。
+var ErrUpstreamNotFound = errors.New("上游不存在")
+
 // Delete 按 id 删除上游，并落盘。
 func (s *Store) Delete(id string) error {
 	s.mu.Lock()
@@ -517,7 +528,7 @@ func (s *Store) Delete(id string) error {
 		out = append(out, u)
 	}
 	if !found {
-		return fmt.Errorf("上游不存在: %s", id)
+		return fmt.Errorf("%w: %s", ErrUpstreamNotFound, id)
 	}
 	s.cfg.Upstreams = out
 	return s.saveOrRestore(prev)

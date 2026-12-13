@@ -325,8 +325,18 @@ func (r *Router) ProbeAll(ctx context.Context) {
 // probeConcurrency 是并行探活的最大并发数。
 const probeConcurrency = 8
 
-// Probe 对单个上游探活，并同步并发容量。
+// Probe 对单个上游探活（周期探活用，失败要连续两次才判定离线，避开抖动）。
 func (r *Router) Probe(ctx context.Context, u *store.Upstream) {
+	r.probe(ctx, u, false)
+}
+
+// ProbeStrict 是「马上告诉我它现在活不活」的探活：人工点探活、或刚改完配置时用。
+// 这种情况下再等两次失败，页面上就会长期显示「在线」而请求一路 502。
+func (r *Router) ProbeStrict(ctx context.Context, u *store.Upstream) {
+	r.probe(ctx, u, true)
+}
+
+func (r *Router) probe(ctx context.Context, u *store.Upstream, strict bool) {
 	// 停用的上游不探活：它本来就不参与转发，探出来的「在线」只会在页面上
 	// 把停用实例算进在线数。保存后的顺手探活同样走这条判断。
 	if !u.Enabled {
@@ -362,7 +372,7 @@ func (r *Router) Probe(ctx context.Context, u *store.Upstream) {
 	if err != nil {
 		s.fails++
 		s.LastError = err.Error()
-		if s.fails >= 2 {
+		if strict || s.fails >= 2 {
 			s.Healthy = false
 			s.Models = nil
 		}

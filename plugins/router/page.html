@@ -176,6 +176,7 @@ const DICT = {
     probe: '探活', edit: '编辑', del: '删除', enable: '启用', disable: '停用',
     up_empty: '还没有配置上游，点右上角「新建上游」开始',
     models_empty: '没有可用模型：先配置上游并探活', recent_empty: '暂无请求',
+    models_disabled_only: '上游已全部停用：启用后再探活', models_offline_only: '上游全部离线：检查地址或点「探活」重试', recent_cap: '上限',
     dlg_new: '新建上游', dlg_edit: '编辑上游', fid: 'ID（唯一，字母数字与 - _）', fname: '名称',
     furl: '地址（OpenAI 兼容，含版本段）', fkey: 'API Key（留空表示沿用原值）', fkey_set: '已配置，留空沿用',
     fconc: '并发（0 = 不限）', ftimeout: '单请求超时（秒，0 = 不限）',
@@ -190,7 +191,8 @@ const DICT = {
     log_on: '开启（正文落盘）', log_off: '关闭', body: '正文上限（字节，0 = 不截断）',
     keep: '日志保留天数', set_note: '监听地址、令牌与日志参数保存后需重启插件生效；排队与条数立即生效',
     restart: '已保存，重启插件后生效', saved: '已保存', console: '控制台',
-    confirm_del: '删除上游 ', err_required: 'ID 与地址都要填', lang: 'EN'
+    confirm_del: '删除上游 ', err_required: 'ID 与地址都要填', lang: 'EN',
+    err_id: 'ID 只能用字母数字与 . _ -，且以字母数字开头（最长 64 位）'
   },
   en: {
     subtitle: 'Router', addr_all: 'all interfaces', addr_local: 'loopback', addr_at: 'port',
@@ -206,6 +208,7 @@ const DICT = {
     probe: 'Probe', edit: 'Edit', del: 'Delete', enable: 'Enable', disable: 'Disable',
     up_empty: 'No upstream yet — click "New upstream" to add one',
     models_empty: 'No model available: configure an upstream and probe it', recent_empty: 'No request yet',
+    models_disabled_only: 'All upstreams disabled — enable one, then probe', models_offline_only: 'All upstreams offline — check the URL or probe again', recent_cap: 'cap',
     dlg_new: 'New upstream', dlg_edit: 'Edit upstream', fid: 'ID (unique, letters/digits/- _)', fname: 'Name',
     furl: 'Base URL (OpenAI compatible, with version segment)', fkey: 'API key (empty keeps current)', fkey_set: 'already set — empty keeps it',
     fconc: 'Concurrency (0 = unlimited)', ftimeout: 'Timeout per request (s, 0 = none)',
@@ -220,7 +223,8 @@ const DICT = {
     log_on: 'On (write bodies to disk)', log_off: 'Off', body: 'Body cap (bytes, 0 = no cap)',
     keep: 'Log retention (days)', set_note: 'Bind, token and log settings apply after the plugin restarts; queue and entries apply at once',
     restart: 'Saved — restart the plugin to apply', saved: 'Saved', console: 'Console',
-    confirm_del: 'Delete upstream ', err_required: 'ID and base URL are required', lang: '中'
+    confirm_del: 'Delete upstream ', err_required: 'ID and base URL are required', lang: '中',
+    err_id: 'ID allows letters, digits and . _ - only, must start with a letter or digit (max 64)'
   }
 };
 function pickLang() {
@@ -349,6 +353,8 @@ function render(gw, top) {
     const disabled = u.enabled === false;
     pill.className = 'pill ' + (disabled ? 'off' : (u.healthy ? 'ok' : 'bad'));
     pill.textContent = disabled ? t('st_disabled') : (u.healthy ? t('st_online') : t('st_offline'));
+    // 离线时把最后一次探活错误挂上去：表格没地方放整段错误，但用户总得知道为什么离线。
+    if (!disabled && u.last_error) pill.title = u.last_error;
     st.appendChild(pill);
     tr.appendChild(st);
     cell(tr, u.id + (u.name && u.name !== u.id ? ' / ' + u.name : ''));
@@ -401,7 +407,10 @@ function render(gw, top) {
   mBody.innerHTML = '';
   if (!(gw.models || []).length) {
     const tr = document.createElement('tr');
-    const td = cell(tr, t('models_empty'), 'empty');
+    // 空表有三种原因：没配上游、配了但全停用、配了全离线。提示得对上，否则用户会去改配置。
+    const msg = ups.length === 0 ? t('models_empty')
+      : (live === 0 ? t('models_disabled_only') : t('models_offline_only'));
+    const td = cell(tr, msg, 'empty');
     td.colSpan = 4;
     mBody.appendChild(tr);
   }
@@ -417,6 +426,8 @@ function render(gw, top) {
   const rBody = $('recent-body');
   rBody.innerHTML = '';
   const recent = gw.recent || [];
+  // 标题旁标出当前口径：上限多少、现在留着几条。之前这个位置是个永远空着的占位。
+  $('recent-note').textContent = t('recent_cap') + ' ' + (gw.recent_limit || 0) + ' · ' + recent.length;
   if (!recent.length) {
     const tr = document.createElement('tr');
     const td = cell(tr, t('recent_empty'), 'empty');
@@ -434,6 +445,8 @@ function render(gw, top) {
     const pill = document.createElement('span');
     pill.className = 'pill ' + (rec.status < 400 ? 'ok' : 'bad');
     pill.textContent = String(rec.status || '-');
+    // 失败原因不占列，但得能查到：悬停给出上游返回的原始错误。
+    if (rec.error) pill.title = rec.error;
     st.appendChild(pill);
     tr.appendChild(st);
     cell(tr, (rec.queue_ms || 0) + ' ms', 'num');
@@ -492,6 +505,8 @@ async function save() {
   const cur = (window.__ups || []).find(x => x.id === editing);
   payload.enabled = cur ? cur.enabled !== false : true;
   if (!payload.id || !payload.base_url) { toast(t('err_required'), true); return; }
+  // 与后端同一套规则，先在本地拦一次：省一次往返，错误也更好懂。
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(payload.id)) { toast(t('err_id'), true); $('f-id').focus(); return; }
   try {
     await api('api/upstreams', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),

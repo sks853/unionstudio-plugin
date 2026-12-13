@@ -331,7 +331,8 @@ func (a *api) handlePutUpstream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if saved, ok := a.st.Get(u.ID); ok {
-		go a.rt.Probe(context.Background(), saved)
+		// 刚改完配置，用户就在页面上等结果：严格探活，别等两次失败。
+		go a.rt.ProbeStrict(context.Background(), saved)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": u.ID})
 }
@@ -339,6 +340,10 @@ func (a *api) handlePutUpstream(w http.ResponseWriter, r *http.Request) {
 func (a *api) handleDeleteUpstream(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := a.st.Delete(id); err != nil {
+		if errors.Is(err, store.ErrUpstreamNotFound) {
+			writeErr(w, http.StatusNotFound, "not_found", err.Error())
+			return
+		}
 		writeErr(w, http.StatusBadRequest, "delete_failed", err.Error())
 		return
 	}
@@ -355,7 +360,8 @@ func (a *api) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	a.rt.Probe(ctx, u)
+	// 人工探活要的是「现在到底通不通」，不等第二次失败。
+	a.rt.ProbeStrict(ctx, u)
 	for _, v := range a.rt.Snapshot(a.version).Upstreams {
 		if v.ID == id {
 			writeJSON(w, http.StatusOK, v)
@@ -481,7 +487,7 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 			msg = fmt.Sprintf("模型 %s 的所有并发在 %s 内未空出", model, queue)
 		}
 		a.record(start, router.Recent{At: start, Model: model, Path: r.URL.Path, Status: code,
-			QueueMS: queueMS, DurationMS: time.Since(start).Milliseconds(), Error: msg},
+			QueueMS: queueMS, TTFTms: -1, DurationMS: time.Since(start).Milliseconds(), Error: msg},
 			journal.Entry{At: start, Model: model, Method: r.Method, Path: r.URL.Path, Status: code,
 				QueueMS: queueMS, DurationMS: time.Since(start).Milliseconds(), Client: r.RemoteAddr,
 				Error: msg, ReqBody: logReq, ReqTruncated: logReqCut})
@@ -490,12 +496,16 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	a.rt.SetUpstream(flight, up.ID)
+	// upStart 是真正开始打上游的时刻。首字节与耗时都以它为起点，
+	// 否则排队的 1.5 秒会算进 TTFB 里，看着像上游慢。
+	upStart := time.Now()
 
 	target := joinTarget(up.BaseURL, r.URL.Path)
 	if target == "" {
 		msg := "无法映射到上游路径: " + r.URL.Path
 		a.record(start, router.Recent{At: start, Model: model, UpstreamID: up.ID, Path: r.URL.Path,
-			Status: http.StatusBadRequest, QueueMS: queueMS, DurationMS: time.Since(start).Milliseconds(), Error: msg},
+			Status: http.StatusBadRequest, QueueMS: queueMS, TTFTms: -1,
+			DurationMS: time.Since(upStart).Milliseconds(), Error: msg},
 			journal.Entry{At: start, Model: model, Upstream: up.ID, Method: r.Method, Path: r.URL.Path,
 				Status: http.StatusBadRequest, QueueMS: queueMS, DurationMS: time.Since(start).Milliseconds(),
 				Client: r.RemoteAddr, Error: msg, ReqBody: logReq, ReqTruncated: logReqCut})
@@ -527,7 +537,8 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 	resp, err := a.client.Do(req)
 	if err != nil {
 		a.record(start, router.Recent{At: start, Model: model, UpstreamID: up.ID, Path: r.URL.Path,
-			Status: http.StatusBadGateway, QueueMS: queueMS, DurationMS: time.Since(start).Milliseconds(), Error: err.Error()},
+			Status: http.StatusBadGateway, QueueMS: queueMS, TTFTms: -1,
+			DurationMS: time.Since(upStart).Milliseconds(), Error: err.Error()},
 			journal.Entry{At: start, Model: model, Upstream: up.ID, Method: r.Method, Path: r.URL.Path,
 				Status: http.StatusBadGateway, QueueMS: queueMS, DurationMS: time.Since(start).Milliseconds(),
 				Client: r.RemoteAddr, Error: err.Error(), ReqBody: logReq, ReqTruncated: logReqCut})
@@ -557,7 +568,7 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			if ttft < 0 {
-				ttft = time.Since(start).Milliseconds()
+				ttft = time.Since(upStart).Milliseconds()
 			}
 			written += int64(n)
 			a.rt.AddBytes(flight, int64(n))
@@ -582,7 +593,8 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 		entry.RespBody = string(cap.data)
 	}
 	a.rt.Record(router.Recent{At: start, Model: model, UpstreamID: up.ID, Path: r.URL.Path,
-		Status: resp.StatusCode, QueueMS: queueMS, TTFTms: ttft, DurationMS: entry.DurationMS,
+		Status: resp.StatusCode, QueueMS: queueMS, TTFTms: ttft,
+		DurationMS: time.Since(upStart).Milliseconds(),
 		Bytes: written, Stream: isStream})
 	a.jr.Record(entry)
 }
