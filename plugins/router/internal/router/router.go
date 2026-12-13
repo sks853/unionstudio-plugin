@@ -327,6 +327,24 @@ const probeConcurrency = 8
 
 // Probe 对单个上游探活，并同步并发容量。
 func (r *Router) Probe(ctx context.Context, u *store.Upstream) {
+	// 停用的上游不探活：它本来就不参与转发，探出来的「在线」只会在页面上
+	// 把停用实例算进在线数。保存后的顺手探活同样走这条判断。
+	if !u.Enabled {
+		r.mu.Lock()
+		s, ok := r.states[u.ID]
+		if !ok {
+			s = &State{ID: u.ID}
+			r.states[u.ID] = s
+		}
+		s.Healthy = false
+		s.Models = nil
+		s.LatencyMS = 0
+		s.LastProbe = time.Now()
+		s.LastError = "已禁用"
+		r.mu.Unlock()
+		return
+	}
+
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -718,12 +736,13 @@ func (r *Router) Snapshot(version string) Status {
 		if len(recent) > StatusRecentCap {
 			recent = recent[:StatusRecentCap]
 		}
+		// 条数上限调小后，历史记录要立刻收敛，不能等新请求进来才慢慢变短。
+		if limit := recentLimitOf(cfg); limit > 0 && len(recent) > limit {
+			recent = recent[:limit]
+		}
 	}
 
-	limit := cfg.Recent.Limit
-	if limit <= 0 {
-		limit = store.DefaultRecentLimit
-	}
+	limit := recentLimitOf(cfg)
 	started, done, uptime := r.Metrics()
 	r.mu.RLock()
 	addr := r.addr
@@ -748,6 +767,15 @@ func (r *Router) Snapshot(version string) Status {
 
 // StatusRecentCap 是单次 /api/status 下发的最多请求条数。
 const StatusRecentCap = 200
+
+// recentLimitOf 把配置里的 0（表示不限）折算成实际生效的条数，
+// 让状态、页面与真正保留的记录数说的是同一个值。
+func recentLimitOf(cfg *store.Config) int {
+	if cfg.Recent.Limit > 0 {
+		return cfg.Recent.Limit
+	}
+	return store.DefaultRecentLimit
+}
 
 // SetAddr 登记运行时监听地址，供状态快照展示。
 func (r *Router) SetAddr(addr string) {

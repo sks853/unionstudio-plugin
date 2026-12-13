@@ -151,6 +151,12 @@ func (a *api) handleStatus(w http.ResponseWriter, r *http.Request) {
 // 其余是运行级（排队、日志、最近请求）。
 func (a *api) settingsView() map[string]any {
 	c := a.st.Snapshot()
+	// 0 在配置里表示「用默认值」，页面上要显示真正生效的条数，
+	// 否则打开设置看到 0，会以为不记录最近请求。
+	limit := c.Recent.Limit
+	if limit <= 0 {
+		limit = store.DefaultRecentLimit
+	}
 	return map[string]any{
 		"bind":               c.Bind,
 		"admin_token_set":    strings.TrimSpace(c.AdminToken) != "",
@@ -158,7 +164,7 @@ func (a *api) settingsView() map[string]any {
 		"log_enabled":        c.Log.Enabled,
 		"log_max_body_bytes": c.Log.MaxBody(),
 		"log_keep_days":      c.Log.KeepDays,
-		"recent_limit":       c.Recent.Limit,
+		"recent_limit":       limit,
 		"config_path":        a.st.Path(),
 	}
 }
@@ -176,6 +182,7 @@ func (a *api) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		LogMaxBody      *int    `json:"log_max_body_bytes"`
 		LogKeepDays     *int    `json:"log_keep_days"`
 		RecentLimit     *int    `json:"recent_limit"`
+		ClearToken      bool    `json:"clear_admin_token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -189,6 +196,12 @@ func (a *api) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// 空串表示「保持原令牌」，要清空得显式传 clear_admin_token。
 	tokenChanged := false
+	if in.ClearToken {
+		if next.AdminToken != "" {
+			next.AdminToken = ""
+			tokenChanged = true
+		}
+	}
 	if in.AdminToken != nil {
 		if v := strings.TrimSpace(*in.AdminToken); v != "" {
 			next.AdminToken = v

@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -57,6 +58,9 @@ func main() {
 	if product == "" {
 		product = "UnionStudio"
 	}
+	// 握手自报的是插件自己的名字（清单里的 name），不是产品名：
+	// 平台拿它当插件页的标题，报成产品名会让一页插件全叫同一个名字。
+	self := selfName(product)
 
 	rt := router.New(st)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -79,9 +83,32 @@ func main() {
 	sdk.ServeService(func(req plugin.Request, host *sdk.Host) plugin.Response {
 		switch req.Op {
 		case "describe":
-			return plugin.Response{OK: true, Name: product, Version: version,
+			return plugin.Response{OK: true, Name: self, Version: version,
 				Capabilities: []string{"gateway", "openai"}}
 		}
 		return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}
 	})
+}
+
+// selfName 取插件自己的显示名：清单就在可执行文件旁边（usbuild 的产物
+// 固定这么摆），读不到就退回产品名，绝不编一个名字出来。
+func selfName(fallback string) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return fallback
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "plugin.json"))
+	if err != nil {
+		return fallback
+	}
+	var mf struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(raw, &mf); err != nil {
+		return fallback
+	}
+	if name := strings.TrimSpace(mf.Name); name != "" {
+		return name
+	}
+	return fallback
 }

@@ -134,7 +134,11 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
 <dialog id="dlg-set">
   <h3 id="set-title"></h3>
   <div class="field"><label for="s-bind" id="lb-bind"></label><input type="text" id="s-bind" autocomplete="off"><span class="hint" id="hint-bind"></span></div>
-  <div class="field"><label for="s-token" id="lb-token"></label><input type="password" id="s-token" autocomplete="new-password"><span class="hint" id="hint-token"></span></div>
+  <div class="field"><label for="s-token" id="lb-token"></label>
+    <input type="password" id="s-token" autocomplete="new-password">
+    <span class="hint" id="hint-token"></span>
+    <button type="button" class="link" id="btn-clear-token" hidden></button>
+  </div>
   <div class="row">
     <div class="field"><label for="s-queue" id="lb-queue"></label><input type="number" id="s-queue" min="1" max="3600"></div>
     <div class="field"><label for="s-recent" id="lb-recent"></label><input type="number" id="s-recent" min="0" max="20000"></div>
@@ -161,6 +165,7 @@ const DICT = {
   zh: {
     subtitle: '路由网关', addr_all: '所有网卡', addr_local: '本机', addr_at: '端口',
     health_ok: '网关正常', health_empty: '未配置上游', health_bad: '上游全部离线',
+    health_paused: '上游全部停用',
     up: '上游在线', models: '聚合模型', flight: '在飞请求', total: '累计请求',
     hd_up: '上游实例', add: '新建上游', hd_models: '聚合模型', hd_recent: '最近请求',
     th_status: '状态', th_id: 'ID / 名称', th_addr: '地址', th_conc: '并发', th_busy: '占用',
@@ -179,6 +184,8 @@ const DICT = {
     cancel: '取消', save: '保存', settings: '设置', set_title: '运行设置',
     bind: '监听地址', bind_hint: '端口由平台分配，这里只填主机；127.0.0.1 表示只给本机',
     token: '管理令牌', token_hint: '留空表示沿用；填了之后，非本机访问 /api 必须带上它',
+    token_set_hint: '已配置令牌：留空沿用，或在下方清除', token_clear: '清除已存令牌',
+    token_cleared_hint: '保存后清除令牌',
     queue: '排队超时（秒）', recent: '最近请求条数', log: '记录请求正文',
     log_on: '开启（正文落盘）', log_off: '关闭', body: '正文上限（字节，0 = 不截断）',
     keep: '日志保留天数', set_note: '监听地址、令牌与日志参数保存后需重启插件生效；排队与条数立即生效',
@@ -188,6 +195,7 @@ const DICT = {
   en: {
     subtitle: 'Router', addr_all: 'all interfaces', addr_local: 'loopback', addr_at: 'port',
     health_ok: 'gateway ok', health_empty: 'no upstream', health_bad: 'all upstreams down',
+    health_paused: 'all upstreams disabled',
     up: 'Upstreams online', models: 'Aggregated models', flight: 'In flight', total: 'Requests',
     hd_up: 'Upstreams', add: 'New upstream', hd_models: 'Aggregated models', hd_recent: 'Recent requests',
     th_status: 'State', th_id: 'ID / name', th_addr: 'Base URL', th_conc: 'Limit', th_busy: 'Busy',
@@ -206,6 +214,8 @@ const DICT = {
     cancel: 'Cancel', save: 'Save', settings: 'Settings', set_title: 'Runtime settings',
     bind: 'Bind address', bind_hint: 'Port is assigned by the platform; host only. 127.0.0.1 = local only',
     token: 'Admin token', token_hint: 'Empty keeps current; once set, remote /api calls must send it',
+    token_set_hint: 'A token is set: leave empty to keep it, or clear it below',
+    token_clear: 'Clear stored token', token_cleared_hint: 'Token cleared on save',
     queue: 'Queue timeout (s)', recent: 'Recent request entries', log: 'Log request bodies',
     log_on: 'On (write bodies to disk)', log_off: 'Off', body: 'Body cap (bytes, 0 = no cap)',
     keep: 'Log retention (days)', set_note: 'Bind, token and log settings apply after the plugin restarts; queue and entries apply at once',
@@ -221,6 +231,9 @@ function pickLang() {
   return (navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 let lang = pickLang();
+// 设置弹窗里的令牌状态：是否已配（只能读标记）、是否点了清除。
+let tokenSet = false;
+let clearingToken = false;
 const t = (k) => (DICT[lang] && DICT[lang][k]) || (DICT.zh[k] || k);
 
 function applyLang() {
@@ -248,7 +261,7 @@ function applyLang() {
   $('btn-cancel').textContent = t('cancel'); $('btn-save').textContent = t('save');
   $('btn-settings').textContent = t('settings'); $('set-title').textContent = t('set_title');
   $('lb-bind').textContent = t('bind'); $('hint-bind').textContent = t('bind_hint');
-  $('lb-token').textContent = t('token'); $('hint-token').textContent = t('token_hint');
+  $('lb-token').textContent = t('token'); applyTokenUI();
   $('lb-queue').textContent = t('queue'); $('lb-recent').textContent = t('recent');
   $('lb-log').textContent = t('log'); $('lb-body').textContent = t('body'); $('lb-keep').textContent = t('keep');
   $('set-note').textContent = t('set_note');
@@ -307,12 +320,14 @@ function render(gw, top) {
   $('addr').textContent = addrText(top.listen);
   $('version').textContent = 'v' + (top.version || '-');
   const ups = gw.upstreams || [];
-  const online = ups.filter(u => u.healthy).length;
+  // 停用的上游不算在线：否则「在线 X / Y」会把不参与转发的实例也数进去。
+  const online = ups.filter(u => u.enabled !== false && u.healthy).length;
+  const live = ups.filter(u => u.enabled !== false).length;
   const health = $('health');
-  const cls = ups.length === 0 ? '' : (online > 0 ? 'ok' : 'bad');
+  const cls = live === 0 ? '' : (online > 0 ? 'ok' : 'bad');
   health.className = 'pill ' + cls;
   health.innerHTML = '<span class="dot ' + (cls === 'bad' ? 'bad' : '') + '"></span> ' +
-    (ups.length === 0 ? t('health_empty') : (online > 0 ? t('health_ok') : t('health_bad')));
+    (ups.length === 0 ? t('health_empty') : (live === 0 ? t('health_paused') : (online > 0 ? t('health_ok') : t('health_bad'))));
   $('s-up').textContent = online + ' / ' + ups.length;
   $('s-models').textContent = (gw.models || []).length;
   $('s-flight').textContent = (gw.inflight || []).length;
@@ -492,6 +507,9 @@ async function openSettings() {
     const s = await api('api/settings');
     $('s-bind').value = s.bind || '';
     $('s-token').value = '';
+    tokenSet = !!s.admin_token_set;
+    clearingToken = false;
+    applyTokenUI();
     $('s-queue').value = s.queue_timeout_sec;
     $('s-recent').value = s.recent_limit;
     $('s-log').value = s.log_enabled ? 'on' : 'off';
@@ -505,6 +523,7 @@ async function saveSettings() {
   const body = {
     bind: $('s-bind').value.trim(),
     admin_token: $('s-token').value.trim(),
+    clear_admin_token: clearingToken,
     queue_timeout_sec: Number($('s-queue').value || 0),
     recent_limit: Number($('s-recent').value || 0),
     log_enabled: $('s-log').value === 'on',
@@ -514,9 +533,22 @@ async function saveSettings() {
   try {
     const r = await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     $('dlg-set').close();
+    tokenSet = !!((r && r.settings && r.settings.admin_token_set));
+    clearingToken = false;
     toast(r.restart_required ? t('restart') : t('saved'));
     refresh();
   } catch (e) { toast(e.message, true); }
+}
+
+// 令牌只能写、不能读回，所以「已配置」这件事得靠状态里的是否存在标记来提示，
+// 并在需要时给一个显式的清除动作，否则设过一次就再也去不掉。
+function applyTokenUI() {
+  const btn = $('btn-clear-token');
+  btn.textContent = t('token_clear');
+  btn.hidden = !tokenSet || clearingToken;
+  $('hint-token').textContent = !tokenSet
+    ? t('token_hint')
+    : (clearingToken ? t('token_cleared_hint') : t('token_set_hint'));
 }
 
 async function refresh() {
@@ -539,6 +571,11 @@ $('btn-cancel').onclick = () => $('dlg').close();
 $('btn-save').onclick = save;
 $('btn-settings').onclick = openSettings;
 $('btn-set-cancel').onclick = () => $('dlg-set').close();
+$('btn-clear-token').onclick = () => {
+  clearingToken = true;
+  $('s-token').value = '';
+  applyTokenUI();
+};
 $('btn-set-save').onclick = saveSettings;
 $('btn-lang').onclick = () => {
   lang = lang === 'zh' ? 'en' : 'zh';

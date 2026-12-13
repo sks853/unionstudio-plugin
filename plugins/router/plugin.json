@@ -1,7 +1,7 @@
 {
   "id": "router",
   "name": "路由网关",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "OpenAI 兼容的多上游聚合网关：按模型选上游、按并发排队、透传流式响应，并自带控制台页面。",
   "kind": "service",
   "entry": "router.exe",
