@@ -172,6 +172,9 @@ type Router struct {
 	st     *store.Store
 	client *http.Client
 	start  time.Time
+	// addr 是插件实际监听的地址（主机:端口由平台分配）。配置里的 listen
+	// 是旧产品留下的字段，页面要显示的是真正在听的那个。
+	addr string
 
 	mu     sync.RWMutex
 	states map[string]*State
@@ -718,10 +721,19 @@ func (r *Router) Snapshot(version string) Status {
 	}
 
 	limit := cfg.Recent.Limit
+	if limit <= 0 {
+		limit = store.DefaultRecentLimit
+	}
 	started, done, uptime := r.Metrics()
+	r.mu.RLock()
+	addr := r.addr
+	r.mu.RUnlock()
+	if addr == "" {
+		addr = cfg.Listen // 没登记运行时地址时退回配置值
+	}
 	return Status{
 		Version:       version,
-		Listen:        cfg.Listen,
+		Listen:        addr,
 		UptimeSec:     int64(uptime.Seconds()),
 		Requests:      started,
 		RequestsDone:  done,
@@ -736,3 +748,10 @@ func (r *Router) Snapshot(version string) Status {
 
 // StatusRecentCap 是单次 /api/status 下发的最多请求条数。
 const StatusRecentCap = 200
+
+// SetAddr 登记运行时监听地址，供状态快照展示。
+func (r *Router) SetAddr(addr string) {
+	r.mu.Lock()
+	r.addr = addr
+	r.mu.Unlock()
+}

@@ -64,6 +64,7 @@ func main() {
 	rt.Start(ctx)
 
 	addr := net.JoinHostPort(cfg.Bind, port)
+	rt.SetAddr(addr)
 	srv := &http.Server{
 		Handler:           newAPI(st, rt, jr, version, product, addr).routes(),
 		ReadHeaderTimeout: 10 * time.Second,
