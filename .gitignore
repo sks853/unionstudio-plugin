@@ -32,3 +32,12 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# 插件构建与打包产物
+/dist/
+*.zip
+
+# 本机运行期数据
+config.json
+logs/
+*.tmp
