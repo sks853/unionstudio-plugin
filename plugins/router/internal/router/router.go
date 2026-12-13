@@ -653,6 +653,9 @@ type UpstreamView struct {
 	Inflight map[string]int `json:"inflight"`
 	LastErr  string         `json:"last_error"`
 	Latency  int64          `json:"latency_ms"`
+	// APIKeySet 表示这只上游配了密钥。快照本身不下发密钥：
+	// 页面不需要它，把它送进浏览器只是多一个泄漏面。
+	APIKeySet bool `json:"api_key_set"`
 }
 
 // Snapshot 汇总状态。
@@ -664,6 +667,8 @@ func (r *Router) Snapshot(version string) Status {
 	views := make([]UpstreamView, 0, len(cfg.Upstreams))
 	for _, u := range cfg.Upstreams {
 		v := UpstreamView{Upstream: *u, Inflight: map[string]int{}}
+		v.APIKeySet = strings.TrimSpace(u.APIKey) != ""
+		v.APIKey = ""
 		if s := r.states[u.ID]; s != nil {
 			v.Healthy = s.Healthy
 			v.Models = append([]string{}, s.Models...)

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -26,14 +27,15 @@ type api struct {
 	rt      *router.Router
 	jr      *journal.Journal
 	version string
+	product string
 	addr    string
 	client  *http.Client
 	page    []byte
 }
 
-func newAPI(st *store.Store, rt *router.Router, jr *journal.Journal, version, addr string) *api {
+func newAPI(st *store.Store, rt *router.Router, jr *journal.Journal, version, product, addr string) *api {
 	return &api{
-		st: st, rt: rt, jr: jr, version: version, addr: addr,
+		st: st, rt: rt, jr: jr, version: version, product: product, addr: addr,
 		page: pageHTML,
 		client: &http.Client{
 			// 不设整体超时：流式响应可能持续数分钟，超时由上游与客户端控制。
@@ -52,6 +54,8 @@ func (a *api) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.servePage)
 	mux.HandleFunc("GET /api/status", a.handleStatus)
+	mux.HandleFunc("GET /api/settings", a.handleGetSettings)
+	mux.HandleFunc("POST /api/settings", a.handleSaveSettings)
 	mux.HandleFunc("GET /api/upstreams", a.handleListUpstreams)
 	mux.HandleFunc("POST /api/upstreams", a.handlePutUpstream)
 	mux.HandleFunc("DELETE /api/upstreams/{id}", a.handleDeleteUpstream)
@@ -59,15 +63,69 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("POST /api/probe-models", a.handleProbeModels)
 	mux.HandleFunc("GET /v1/models", a.handleModels)
 	mux.HandleFunc("GET /v1/models/{id}", a.handleModelDetail)
-	mux.HandleFunc("GET /v1/{path...}", a.handleProxy)
-	mux.HandleFunc("POST /v1/{path...}", a.handleProxy)
-	return mux
+	// 数据面不按方法列举：DELETE /v1/files/<id>、PATCH 之类的接口同样是合法调用，
+	// 按 GET/POST 两条写死会把它们挡成 405。
+	mux.HandleFunc("/v1/", a.handleProxy)
+	mux.HandleFunc("OPTIONS /v1/", a.handlePreflight)
+	return a.guardAdmin(mux)
+}
+
+// guardAdmin 保护管理接口：回环（含平台反代）直接放行，其它来源必须带令牌。
+// 数据面的 /v1 不在这里拦——它是给客户端用的，鉴权由部署方在网关上做。
+func (a *api) guardAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") || isLoopback(r.RemoteAddr) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		token := strings.TrimSpace(a.st.Snapshot().AdminToken)
+		if token == "" {
+			writeErr(w, http.StatusForbidden, "admin_forbidden",
+				"管理接口只允许本机访问；需要远程管理请在设置里填管理令牌")
+			return
+		}
+		got := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if got != token {
+			writeErr(w, http.StatusUnauthorized, "admin_token_required", "管理令牌不正确")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLoopback 判断对端是不是本机。平台反代从 127.0.0.1 来，因此控制台照常可用。
+func isLoopback(remote string) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 func (a *api) servePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(a.page)
+}
+
+// handlePreflight 回应浏览器预检：没有它，任何网页前端都调不通这个网关。
+func (a *api) handlePreflight(w http.ResponseWriter, r *http.Request) {
+	writeCORS(w, r)
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	w.Header().Set("Access-Control-Max-Age", "600")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeCORS 只回显请求方 Origin：带 Authorization 的跨域调用不能用通配符。
+func writeCORS(w http.ResponseWriter, r *http.Request) {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return
+	}
+	w.Header().Set("Access-Control-Allow-Origin", origin)
+	w.Header().Add("Vary", "Origin")
 }
 
 // ---------- 状态与管理 ----------
@@ -77,12 +135,93 @@ func (a *api) handleStatus(w http.ResponseWriter, r *http.Request) {
 	msg, at := a.st.LastError()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"gateway":      st,
+		"product":      a.product,
 		"version":      a.version,
 		"listen":       a.addr,
 		"config_path":  a.st.Path(),
 		"config_error": msg,
 		"config_at":    at,
 		"log":          a.jr.Stats(),
+	})
+}
+
+// ---------- 运行设置 ----------
+
+// settingsView 是设置页拿到的值。绑定地址与管理令牌是启动级，
+// 其余是运行级（排队、日志、最近请求）。
+func (a *api) settingsView() map[string]any {
+	c := a.st.Snapshot()
+	return map[string]any{
+		"bind":               c.Bind,
+		"admin_token_set":    strings.TrimSpace(c.AdminToken) != "",
+		"queue_timeout_sec":  c.QueueTimeoutSec,
+		"log_enabled":        c.Log.Enabled,
+		"log_max_body_bytes": c.Log.MaxBody(),
+		"log_keep_days":      c.Log.KeepDays,
+		"recent_limit":       c.Recent.Limit,
+		"config_path":        a.st.Path(),
+	}
+}
+
+func (a *api) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.settingsView())
+}
+
+func (a *api) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Bind            *string `json:"bind"`
+		AdminToken      *string `json:"admin_token"`
+		QueueTimeoutSec *int    `json:"queue_timeout_sec"`
+		LogEnabled      *bool   `json:"log_enabled"`
+		LogMaxBody      *int    `json:"log_max_body_bytes"`
+		LogKeepDays     *int    `json:"log_keep_days"`
+		RecentLimit     *int    `json:"recent_limit"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	next := a.st.Snapshot()
+	beforeBind := next.Bind
+	beforeLogEnabled, beforeLogMax, beforeLogKeep := next.Log.Enabled, next.Log.MaxBody(), next.Log.KeepDays
+	if in.Bind != nil {
+		next.Bind = strings.TrimSpace(*in.Bind)
+	}
+	// 空串表示「保持原令牌」，要清空得显式传 clear_admin_token。
+	tokenChanged := false
+	if in.AdminToken != nil {
+		if v := strings.TrimSpace(*in.AdminToken); v != "" {
+			next.AdminToken = v
+			tokenChanged = true
+		}
+	}
+	if in.QueueTimeoutSec != nil {
+		next.QueueTimeoutSec = *in.QueueTimeoutSec
+	}
+	if in.LogEnabled != nil {
+		next.Log.Enabled = *in.LogEnabled
+	}
+	if in.LogMaxBody != nil {
+		v := *in.LogMaxBody
+		next.Log.MaxBodyBytes = &v
+	}
+	if in.LogKeepDays != nil {
+		next.Log.KeepDays = *in.LogKeepDays
+	}
+	if in.RecentLimit != nil {
+		next.Recent.Limit = *in.RecentLimit
+	}
+	if err := a.st.Replace(next); err != nil {
+		writeErr(w, http.StatusBadRequest, "save_failed", err.Error())
+		return
+	}
+	// 绑定地址、令牌、日志落盘参数在进程启动时就定了，改完必须重启插件；
+	// 排队超时与最近请求是每次请求现读的快照，立即生效。
+	logChanged := beforeLogEnabled != next.Log.Enabled ||
+		beforeLogMax != next.Log.MaxBody() || beforeLogKeep != next.Log.KeepDays
+	restart := beforeBind != next.Bind || tokenChanged || logChanged
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "restart_required": restart, "settings": a.settingsView(),
 	})
 }
 
@@ -280,7 +419,12 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	model := extractModel(body)
 	if model == "" {
-		writeErr(w, http.StatusBadRequest, "missing_model", "请求体缺少 model 字段")
+		// 没有正文的 GET（例如查文件）没法从 body 里取模型，允许显式带在查询串上。
+		model = strings.TrimSpace(r.URL.Query().Get("model"))
+	}
+	if model == "" {
+		writeErr(w, http.StatusBadRequest, "missing_model",
+			"请求里没有 model 字段，无法选择上游：POST/PUT 请放进 JSON 正文，GET 可加 ?model=")
 		return
 	}
 
@@ -361,6 +505,7 @@ func (a *api) handleProxy(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	copyHeaders(w.Header(), resp.Header)
+	writeCORS(w, r)
 	w.Header().Del("Content-Length")
 	w.WriteHeader(resp.StatusCode)
 	a.rt.SetStream(flight, strings.Contains(resp.Header.Get("Content-Type"), "event-stream"))

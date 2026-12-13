@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"unionstudio/platform/plugin"
@@ -51,19 +52,25 @@ func main() {
 	}
 	defer jr.Close()
 
+	// 产品名由平台注入；独立运行时退回内核的默认名，页面不出现空标题。
+	product := strings.TrimSpace(os.Getenv(plugin.EnvProduct))
+	if product == "" {
+		product = "UnionStudio"
+	}
+
 	rt := router.New(st)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	rt.Start(ctx)
 
-	addr := "0.0.0.0:" + port
+	addr := net.JoinHostPort(cfg.Bind, port)
 	srv := &http.Server{
-		Handler:           newAPI(st, rt, jr, version, addr).routes(),
+		Handler:           newAPI(st, rt, jr, version, product, addr).routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "监听失败: "+err.Error())
+		fmt.Fprintln(os.Stderr, "监听 "+addr+" 失败: "+err.Error())
 		os.Exit(1)
 	}
 	go func() { _ = srv.Serve(ln) }()
@@ -71,7 +78,7 @@ func main() {
 	sdk.ServeService(func(req plugin.Request, host *sdk.Host) plugin.Response {
 		switch req.Op {
 		case "describe":
-			return plugin.Response{OK: true, Name: "UnionStudioNode 路由", Version: version,
+			return plugin.Response{OK: true, Name: product, Version: version,
 				Capabilities: []string{"gateway", "openai"}}
 		}
 		return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}

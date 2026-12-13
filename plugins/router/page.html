@@ -3,106 +3,268 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UnionStudioNode 路由</title>
+<title>UnionStudio</title>
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--line:#262d38;--text:#e6edf3;--muted:#8b949e;--accent:#2f81f7;--ok:#3fb950;--warn:#d29922;--bad:#f85149}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
-header{display:flex;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
-header h1{font-size:16px;margin:0;font-weight:600}
-header .addr{color:var(--muted);font-variant-numeric:tabular-nums}
-header .grow{flex:1}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok)}
+header.top{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header.top h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap}
+header.top .sub{color:var(--muted);font-size:13px}
+header.top .addr{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+header.top .grow{flex:1}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#21262d;color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}.pill.off{color:var(--warn)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:middle}
 .dot.bad{background:var(--bad)}
 main{padding:20px 24px 40px;display:grid;gap:16px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
 .card .label{color:var(--muted);font-size:12px}
 .card .value{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
-section{background:var(--panel);border:1px solid var(--line);border-radius:8px}
-section>header{display:flex;align-items:center;gap:12px;padding:10px 16px;border:0;border-bottom:1px solid var(--line);background:none}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+section>header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
 section>header h2{font-size:14px;margin:0;font-weight:600}
 section>header .grow{flex:1}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap}
 th{color:var(--muted);font-weight:500}
 tr:last-child td{border-bottom:0}
 td.num{font-variant-numeric:tabular-nums}
-.empty{color:var(--muted);text-align:center;padding:22px}
+td.wrap{white-space:normal;word-break:break-all}
+.empty{color:var(--muted);text-align:center;padding:22px;white-space:normal}
 button{font:inherit;color:var(--text);background:#21262d;border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}
-button:hover{border-color:#3d444d}
+button:hover:not(:disabled){border-color:#3d444d}
+button:disabled{opacity:.55;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.link{background:none;border:0;color:var(--accent);padding:2px 6px}
 button.link.danger{color:var(--bad)}
-.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#21262d;color:var(--muted)}
-.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px;width:460px}
-dialog::backdrop{background:rgba(0,0,0,.5)}
+button.link.warn{color:var(--warn)}
+a.link{color:var(--accent);text-decoration:none;padding:2px 6px;white-space:nowrap}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px;width:min(560px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog h3{margin:0 0 14px;font-size:15px}
-.field{display:grid;gap:4px;margin-bottom:12px}
+.field{display:grid;gap:5px;margin-bottom:12px}
 .field label{color:var(--muted);font-size:12px}
-input[type=text],input[type=number]{width:100%;padding:7px 10px;border-radius:6px;background:#0d1117;border:1px solid var(--line);color:var(--text);font:inherit}
+.field .hint,.hint{color:var(--muted);font-size:12px}
+input[type=text],input[type=number],input[type=password],textarea,select{width:100%;padding:7px 10px;border-radius:6px;background:#0d1117;border:1px solid var(--line);color:var(--text);font:inherit}
+textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
-.note{color:var(--muted);font-size:12px}
+#toast{position:fixed;right:20px;bottom:20px;max-width:360px;padding:10px 14px;border-radius:8px;background:#1f6feb;color:#fff;font-size:13px;opacity:0;transform:translateY(8px);transition:.18s;pointer-events:none}
+#toast.show{opacity:1;transform:none}
+#toast.bad{background:#a4241f}
 </style>
 </head>
 <body>
-<header>
-  <h1>UnionStudioNode 路由</h1>
+<header class="top">
+  <h1 id="title">UnionStudio</h1>
+  <span class="sub" id="subtitle"></span>
   <span class="addr" id="addr"></span>
   <span class="grow"></span>
-  <span class="pill" id="health"><span class="dot"></span> 在线</span>
+  <span class="pill" id="version"></span>
+  <span class="pill" id="health"></span>
+  <button id="btn-settings"></button>
+  <a class="link" id="console" href="/p/overview" hidden></a>
+  <button class="link" id="btn-lang"></button>
 </header>
 <main>
   <div class="stats">
-    <div class="card"><div class="label">上游在线</div><div class="value" id="s-up">0 / 0</div></div>
-    <div class="card"><div class="label">聚合模型</div><div class="value" id="s-models">0</div></div>
-    <div class="card"><div class="label">在飞请求</div><div class="value" id="s-flight">0</div></div>
-    <div class="card"><div class="label">累计请求</div><div class="value" id="s-total">0</div></div>
+    <div class="card"><div class="label" id="lb-up"></div><div class="value" id="s-up">0 / 0</div></div>
+    <div class="card"><div class="label" id="lb-models"></div><div class="value" id="s-models">0</div></div>
+    <div class="card"><div class="label" id="lb-flight"></div><div class="value" id="s-flight">0</div></div>
+    <div class="card"><div class="label" id="lb-total"></div><div class="value" id="s-total">0</div></div>
   </div>
   <section>
-    <header><h2>上游实例</h2><span class="pill" id="up-count">0</span><span class="grow"></span>
-      <button class="primary" id="btn-add">新建上游</button></header>
-    <table>
-      <thead><tr><th>状态</th><th>ID / 名称</th><th>地址</th><th>并发</th><th>占用</th><th>模型</th><th>探活</th><th></th></tr></thead>
-      <tbody id="up-body"></tbody>
-    </table>
+    <header><h2 id="hd-up"></h2><span class="pill" id="up-count">0</span><span class="grow"></span>
+      <button class="primary" id="btn-add"></button></header>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th id="th-status"></th><th id="th-id"></th><th id="th-addr"></th><th id="th-conc"></th>
+          <th id="th-busy"></th><th id="th-models"></th><th id="th-probe"></th><th></th>
+        </tr></thead>
+        <tbody id="up-body"></tbody>
+      </table>
+    </div>
   </section>
   <section>
-    <header><h2>聚合模型</h2></header>
-    <table>
-      <thead><tr><th>模型</th><th>并发额度</th><th>在飞</th><th>分布</th></tr></thead>
-      <tbody id="model-body"></tbody>
-    </table>
+    <header><h2 id="hd-models"></h2></header>
+    <div class="scroll">
+      <table>
+        <thead><tr><th id="th-model"></th><th id="th-quota"></th><th id="th-inflight"></th><th id="th-routes"></th></tr></thead>
+        <tbody id="model-body"></tbody>
+      </table>
+    </div>
   </section>
   <section>
-    <header><h2>最近请求</h2><span class="grow"></span><span class="note" id="recent-note"></span></header>
-    <table>
-      <thead><tr><th>时间</th><th>模型</th><th>上游</th><th>路径</th><th>状态</th><th>排队</th><th>首字节</th><th>耗时</th><th>字节</th></tr></thead>
-      <tbody id="recent-body"></tbody>
-    </table>
+    <header><h2 id="hd-recent"></h2><span class="grow"></span><span class="sub" id="recent-note"></span></header>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th id="th-time"></th><th id="th-rmodel"></th><th id="th-rup"></th><th id="th-path"></th><th id="th-rstatus"></th>
+          <th id="th-queue"></th><th id="th-ttft"></th><th id="th-dur"></th><th id="th-bytes"></th>
+        </tr></thead>
+        <tbody id="recent-body"></tbody>
+      </table>
+    </div>
   </section>
 </main>
+
 <dialog id="dlg">
-  <h3 id="dlg-title">新建上游</h3>
-  <div class="field"><label>ID（唯一，字母数字与 - _）</label><input type="text" id="f-id"></div>
-  <div class="field"><label>名称</label><input type="text" id="f-name"></div>
-  <div class="field"><label>地址（OpenAI 兼容，含版本段）</label><input type="text" id="f-url" placeholder="http://127.0.0.1:8000/v1"></div>
-  <div class="field"><label>API Key（留空表示沿用原值）</label><input type="text" id="f-key"></div>
+  <h3 id="dlg-title"></h3>
+  <div class="field"><label for="f-id" id="lb-fid"></label><input type="text" id="f-id" autocomplete="off"></div>
+  <div class="field"><label for="f-name" id="lb-fname"></label><input type="text" id="f-name" autocomplete="off"></div>
+  <div class="field"><label for="f-url" id="lb-furl"></label><input type="text" id="f-url" placeholder="http://127.0.0.1:8000/v1" autocomplete="off"></div>
+  <div class="field"><label for="f-key" id="lb-fkey"></label><input type="password" id="f-key" autocomplete="new-password"></div>
   <div class="row">
-    <div class="field"><label>并发（0 = 不限）</label><input type="number" id="f-conc" min="0" max="64" value="0"></div>
-    <div class="field"><label>单请求超时（秒，0 = 不限）</label><input type="number" id="f-timeout" min="0" value="0"></div>
+    <div class="field"><label for="f-conc" id="lb-fconc"></label><input type="number" id="f-conc" min="0" max="64" value="0"></div>
+    <div class="field"><label for="f-timeout" id="lb-ftimeout"></label><input type="number" id="f-timeout" min="0" max="3600" value="0"></div>
   </div>
+  <div class="field"><label for="f-modelconc" id="lb-fmc"></label><textarea id="f-modelconc" spellcheck="false"></textarea><span class="hint" id="hint-fmc"></span></div>
+  <div class="field"><label for="f-disabled" id="lb-fdm"></label><textarea id="f-disabled" spellcheck="false"></textarea><span class="hint" id="hint-fdm"></span></div>
   <div class="actions">
-    <button id="btn-cancel">取消</button>
-    <button class="primary" id="btn-save">保存</button>
+    <button id="btn-cancel"></button>
+    <button class="primary" id="btn-save"></button>
   </div>
 </dialog>
+
+<dialog id="dlg-set">
+  <h3 id="set-title"></h3>
+  <div class="field"><label for="s-bind" id="lb-bind"></label><input type="text" id="s-bind" autocomplete="off"><span class="hint" id="hint-bind"></span></div>
+  <div class="field"><label for="s-token" id="lb-token"></label><input type="password" id="s-token" autocomplete="new-password"><span class="hint" id="hint-token"></span></div>
+  <div class="row">
+    <div class="field"><label for="s-queue" id="lb-queue"></label><input type="number" id="s-queue" min="1" max="3600"></div>
+    <div class="field"><label for="s-recent" id="lb-recent"></label><input type="number" id="s-recent" min="0" max="20000"></div>
+  </div>
+  <div class="field"><label for="s-log" id="lb-log"></label>
+    <select id="s-log"><option value="off"></option><option value="on"></option></select>
+  </div>
+  <div class="row">
+    <div class="field"><label for="s-body" id="lb-body"></label><input type="number" id="s-body" min="0"></div>
+    <div class="field"><label for="s-keep" id="lb-keep"></label><input type="number" id="s-keep" min="0" max="3650"></div>
+  </div>
+  <div class="hint" id="set-note"></div>
+  <div class="actions">
+    <button id="btn-set-cancel"></button>
+    <button class="primary" id="btn-set-save"></button>
+  </div>
+</dialog>
+<div id="toast"></div>
 <script>
 const base = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
 const $ = (id) => document.getElementById(id);
-let editing = '';
+const LANGS = ['zh', 'en'];
+const DICT = {
+  zh: {
+    subtitle: '路由网关', addr_all: '所有网卡', addr_local: '本机', addr_at: '端口',
+    health_ok: '网关正常', health_empty: '未配置上游', health_bad: '上游全部离线',
+    up: '上游在线', models: '聚合模型', flight: '在飞请求', total: '累计请求',
+    hd_up: '上游实例', add: '新建上游', hd_models: '聚合模型', hd_recent: '最近请求',
+    th_status: '状态', th_id: 'ID / 名称', th_addr: '地址', th_conc: '并发', th_busy: '占用',
+    th_models: '模型', th_probe: '探活', th_model: '模型', th_quota: '并发额度', th_inflight: '在飞',
+    th_routes: '分布', th_time: '时间', th_rmodel: '模型', th_rup: '上游', th_path: '路径',
+    th_rstatus: '状态', th_queue: '排队', th_ttft: '首字节', th_dur: '耗时', th_bytes: '字节',
+    st_online: '在线', st_offline: '离线', st_disabled: '停用',
+    probe: '探活', edit: '编辑', del: '删除', enable: '启用', disable: '停用',
+    up_empty: '还没有配置上游，点右上角「新建上游」开始',
+    models_empty: '没有可用模型：先配置上游并探活', recent_empty: '暂无请求',
+    dlg_new: '新建上游', dlg_edit: '编辑上游', fid: 'ID（唯一，字母数字与 - _）', fname: '名称',
+    furl: '地址（OpenAI 兼容，含版本段）', fkey: 'API Key（留空表示沿用原值）', fkey_set: '已配置，留空沿用',
+    fconc: '并发（0 = 不限）', ftimeout: '单请求超时（秒，0 = 不限）',
+    fmc: '模型并发（每行 model=并发）', fmc_hint: '只填需要单独限流的模型，例如 gpt-4o=2',
+    fdm: '禁用模型（每行一个，逗号也可）', fdm_hint: '这些模型不会被路由到这只上游',
+    cancel: '取消', save: '保存', settings: '设置', set_title: '运行设置',
+    bind: '监听地址', bind_hint: '端口由平台分配，这里只填主机；127.0.0.1 表示只给本机',
+    token: '管理令牌', token_hint: '留空表示沿用；填了之后，非本机访问 /api 必须带上它',
+    queue: '排队超时（秒）', recent: '最近请求条数', log: '记录请求正文',
+    log_on: '开启（正文落盘）', log_off: '关闭', body: '正文上限（字节，0 = 不截断）',
+    keep: '日志保留天数', set_note: '监听地址、令牌与日志参数保存后需重启插件生效；排队与条数立即生效',
+    restart: '已保存，重启插件后生效', saved: '已保存', console: '控制台',
+    confirm_del: '删除上游 ', err_required: 'ID 与地址都要填', lang: 'EN'
+  },
+  en: {
+    subtitle: 'Router', addr_all: 'all interfaces', addr_local: 'loopback', addr_at: 'port',
+    health_ok: 'gateway ok', health_empty: 'no upstream', health_bad: 'all upstreams down',
+    up: 'Upstreams online', models: 'Aggregated models', flight: 'In flight', total: 'Requests',
+    hd_up: 'Upstreams', add: 'New upstream', hd_models: 'Aggregated models', hd_recent: 'Recent requests',
+    th_status: 'State', th_id: 'ID / name', th_addr: 'Base URL', th_conc: 'Limit', th_busy: 'Busy',
+    th_models: 'Models', th_probe: 'Probe', th_model: 'Model', th_quota: 'Quota', th_inflight: 'In flight',
+    th_routes: 'Routes', th_time: 'Time', th_rmodel: 'Model', th_rup: 'Upstream', th_path: 'Path',
+    th_rstatus: 'Status', th_queue: 'Queue', th_ttft: 'TTFT', th_dur: 'Took', th_bytes: 'Bytes',
+    st_online: 'online', st_offline: 'offline', st_disabled: 'disabled',
+    probe: 'Probe', edit: 'Edit', del: 'Delete', enable: 'Enable', disable: 'Disable',
+    up_empty: 'No upstream yet — click "New upstream" to add one',
+    models_empty: 'No model available: configure an upstream and probe it', recent_empty: 'No request yet',
+    dlg_new: 'New upstream', dlg_edit: 'Edit upstream', fid: 'ID (unique, letters/digits/- _)', fname: 'Name',
+    furl: 'Base URL (OpenAI compatible, with version segment)', fkey: 'API key (empty keeps current)', fkey_set: 'already set — empty keeps it',
+    fconc: 'Concurrency (0 = unlimited)', ftimeout: 'Timeout per request (s, 0 = none)',
+    fmc: 'Per-model concurrency (model=limit per line)', fmc_hint: 'Only models needing a separate limit, e.g. gpt-4o=2',
+    fdm: 'Disabled models (one per line, commas ok)', fdm_hint: 'These models never route to this upstream',
+    cancel: 'Cancel', save: 'Save', settings: 'Settings', set_title: 'Runtime settings',
+    bind: 'Bind address', bind_hint: 'Port is assigned by the platform; host only. 127.0.0.1 = local only',
+    token: 'Admin token', token_hint: 'Empty keeps current; once set, remote /api calls must send it',
+    queue: 'Queue timeout (s)', recent: 'Recent request entries', log: 'Log request bodies',
+    log_on: 'On (write bodies to disk)', log_off: 'Off', body: 'Body cap (bytes, 0 = no cap)',
+    keep: 'Log retention (days)', set_note: 'Bind, token and log settings apply after the plugin restarts; queue and entries apply at once',
+    restart: 'Saved — restart the plugin to apply', saved: 'Saved', console: 'Console',
+    confirm_del: 'Delete upstream ', err_required: 'ID and base URL are required', lang: '中'
+  }
+};
+function pickLang() {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q && LANGS.includes(q)) { localStorage.setItem('us.lang', q); return q; }
+  const saved = localStorage.getItem('us.lang');
+  if (saved && LANGS.includes(saved)) return saved;
+  return (navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+let lang = pickLang();
+const t = (k) => (DICT[lang] && DICT[lang][k]) || (DICT.zh[k] || k);
+
+function applyLang() {
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  $('subtitle').textContent = t('subtitle');
+  $('lb-up').textContent = t('up'); $('lb-models').textContent = t('models');
+  $('lb-flight').textContent = t('flight'); $('lb-total').textContent = t('total');
+  $('hd-up').textContent = t('hd_up'); $('btn-add').textContent = t('add');
+  $('hd-models').textContent = t('hd_models'); $('hd-recent').textContent = t('hd_recent');
+  $('th-status').textContent = t('th_status'); $('th-id').textContent = t('th_id');
+  $('th-addr').textContent = t('th_addr'); $('th-conc').textContent = t('th_conc');
+  $('th-busy').textContent = t('th_busy'); $('th-models').textContent = t('th_models');
+  $('th-probe').textContent = t('th_probe');
+  $('th-model').textContent = t('th_model'); $('th-quota').textContent = t('th_quota');
+  $('th-inflight').textContent = t('th_inflight'); $('th-routes').textContent = t('th_routes');
+  $('th-time').textContent = t('th_time'); $('th-rmodel').textContent = t('th_rmodel');
+  $('th-rup').textContent = t('th_rup'); $('th-path').textContent = t('th_path');
+  $('th-rstatus').textContent = t('th_rstatus'); $('th-queue').textContent = t('th_queue');
+  $('th-ttft').textContent = t('th_ttft'); $('th-dur').textContent = t('th_dur'); $('th-bytes').textContent = t('th_bytes');
+  $('lb-fid').textContent = t('fid'); $('lb-fname').textContent = t('fname');
+  $('lb-furl').textContent = t('furl'); $('lb-fkey').textContent = t('fkey');
+  $('lb-fconc').textContent = t('fconc'); $('lb-ftimeout').textContent = t('ftimeout');
+  $('lb-fmc').textContent = t('fmc'); $('hint-fmc').textContent = t('fmc_hint');
+  $('lb-fdm').textContent = t('fdm'); $('hint-fdm').textContent = t('fdm_hint');
+  $('btn-cancel').textContent = t('cancel'); $('btn-save').textContent = t('save');
+  $('btn-settings').textContent = t('settings'); $('set-title').textContent = t('set_title');
+  $('lb-bind').textContent = t('bind'); $('hint-bind').textContent = t('bind_hint');
+  $('lb-token').textContent = t('token'); $('hint-token').textContent = t('token_hint');
+  $('lb-queue').textContent = t('queue'); $('lb-recent').textContent = t('recent');
+  $('lb-log').textContent = t('log'); $('lb-body').textContent = t('body'); $('lb-keep').textContent = t('keep');
+  $('set-note').textContent = t('set_note');
+  $('s-log').options[0].textContent = t('log_off'); $('s-log').options[1].textContent = t('log_on');
+  $('btn-set-cancel').textContent = t('cancel'); $('btn-set-save').textContent = t('save');
+  $('btn-lang').textContent = t('lang'); $('console').textContent = t('console');
+}
+applyLang();
+
+function toast(msg, bad) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'show' + (bad ? ' bad' : '');
+  clearTimeout(toast.tm);
+  toast.tm = setTimeout(() => { el.className = ''; }, 2600);
+}
 async function api(path, opt) {
   const res = await fetch(base + path, opt);
   const text = await res.text();
@@ -114,10 +276,10 @@ async function api(path, opt) {
 function fmtTime(iso) {
   if (!iso) return '-';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleTimeString('zh-CN', { hour12: false });
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour12: false });
 }
 function fmtBytes(n) {
-  if (!n) return '0';
+  if (!n) return '0 B';
   if (n < 1024) return n + ' B';
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
   return (n / 1024 / 1024).toFixed(1) + ' MB';
@@ -129,47 +291,65 @@ function cell(tr, text, cls) {
   tr.appendChild(td);
   return td;
 }
+function addrText(listen) {
+  if (!listen) return '';
+  const i = listen.lastIndexOf(':');
+  const host = i >= 0 ? listen.slice(0, i) : listen;
+  const port = i >= 0 ? listen.slice(i + 1) : '';
+  let label = host;
+  if (host === '0.0.0.0' || host === '::' || host === '[::]') label = t('addr_all');
+  else if (host === '127.0.0.1' || host === '::1' || host === '[::1]') label = t('addr_local');
+  return label + ' · ' + t('addr_at') + ' ' + port;
+}
 function render(gw, top) {
-  $('addr').textContent = '对外 ' + (top.listen || '');
-  const any = (gw.upstreams || []).some(u => u.healthy);
-  $('health').innerHTML = '<span class="dot ' + (any || !(gw.upstreams || []).length ? '' : 'bad') + '"></span> 在线';
-  const total = (gw.upstreams || []).length;
-  const online = (gw.upstreams || []).filter(u => u.healthy).length;
-  $('s-up').textContent = online + ' / ' + total;
+  document.title = top.product || 'UnionStudio';
+  $('title').textContent = top.product || 'UnionStudio';
+  $('addr').textContent = addrText(top.listen);
+  $('version').textContent = 'v' + (top.version || '-');
+  const ups = gw.upstreams || [];
+  const online = ups.filter(u => u.healthy).length;
+  const health = $('health');
+  const cls = ups.length === 0 ? '' : (online > 0 ? 'ok' : 'bad');
+  health.className = 'pill ' + cls;
+  health.innerHTML = '<span class="dot ' + (cls === 'bad' ? 'bad' : '') + '"></span> ' +
+    (ups.length === 0 ? t('health_empty') : (online > 0 ? t('health_ok') : t('health_bad')));
+  $('s-up').textContent = online + ' / ' + ups.length;
   $('s-models').textContent = (gw.models || []).length;
   $('s-flight').textContent = (gw.inflight || []).length;
   $('s-total').textContent = gw.requests_total || 0;
+
   const upBody = $('up-body');
   upBody.innerHTML = '';
-  $('up-count').textContent = total;
-  if (!total) {
+  $('up-count').textContent = ups.length;
+  if (!ups.length) {
     const tr = document.createElement('tr');
-    const td = cell(tr, '还没有配置上游，点右上角「新建上游」开始', 'empty');
+    const td = cell(tr, t('up_empty'), 'empty');
     td.colSpan = 8;
     upBody.appendChild(tr);
   }
-  (gw.upstreams || []).forEach(u => {
+  ups.forEach(u => {
     const tr = document.createElement('tr');
     const st = document.createElement('td');
     const pill = document.createElement('span');
-    pill.className = 'pill ' + (u.healthy ? 'ok' : 'bad');
-    pill.textContent = u.healthy ? '在线' : '离线';
+    const disabled = u.enabled === false;
+    pill.className = 'pill ' + (disabled ? 'off' : (u.healthy ? 'ok' : 'bad'));
+    pill.textContent = disabled ? t('st_disabled') : (u.healthy ? t('st_online') : t('st_offline'));
     st.appendChild(pill);
     tr.appendChild(st);
     cell(tr, u.id + (u.name && u.name !== u.id ? ' / ' + u.name : ''));
-    cell(tr, u.base_url);
-    cell(tr, u.concurrency ? String(u.concurrency) : '不限', 'num');
+    cell(tr, u.base_url, 'wrap');
+    cell(tr, u.concurrency ? String(u.concurrency) : '∞', 'num');
     const busy = Object.values(u.inflight || {}).reduce((a, b) => a + b, 0);
     cell(tr, String(busy), 'num');
     cell(tr, (u.models || []).join(', ') || '-');
     const probe = document.createElement('td');
     const btn = document.createElement('button');
     btn.className = 'link';
-    btn.textContent = '探活';
+    btn.textContent = t('probe');
     btn.onclick = async () => {
       btn.disabled = true;
       try { await api('api/upstreams/' + encodeURIComponent(u.id) + '/probe', { method: 'POST' }); }
-      catch (e) { alert(e.message); }
+      catch (e) { toast(e.message, true); }
       btn.disabled = false;
       refresh();
     };
@@ -177,51 +357,64 @@ function render(gw, top) {
     tr.appendChild(probe);
     const ops = document.createElement('td');
     const edit = document.createElement('button');
-    edit.className = 'link'; edit.textContent = '编辑';
+    edit.className = 'link'; edit.textContent = t('edit');
     edit.onclick = () => openDialog(u);
-    const del = document.createElement('button');
-    del.className = 'link danger'; del.textContent = '删除';
-    del.onclick = async () => {
-      if (!confirm('删除上游 ' + u.id + '？')) return;
-      try { await api('api/upstreams/' + encodeURIComponent(u.id), { method: 'DELETE' }); }
-      catch (e) { alert(e.message); }
+    const toggle = document.createElement('button');
+    toggle.className = 'link warn'; toggle.textContent = disabled ? t('enable') : t('disable');
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        await api('api/upstreams', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: u.id, enabled: disabled }) });
+      } catch (e) { toast(e.message, true); }
       refresh();
     };
-    ops.append(edit, del);
+    const del = document.createElement('button');
+    del.className = 'link danger'; del.textContent = t('del');
+    del.onclick = async () => {
+      if (!confirm(t('confirm_del') + u.id + ' ?')) return;
+      try { await api('api/upstreams/' + encodeURIComponent(u.id), { method: 'DELETE' }); }
+      catch (e) { toast(e.message, true); }
+      refresh();
+    };
+    ops.append(edit, toggle, del);
     tr.appendChild(ops);
     upBody.appendChild(tr);
   });
+
   const mBody = $('model-body');
   mBody.innerHTML = '';
   if (!(gw.models || []).length) {
     const tr = document.createElement('tr');
-    const td = cell(tr, '没有可用模型：先配置上游并探活', 'empty');
+    const td = cell(tr, t('models_empty'), 'empty');
     td.colSpan = 4;
     mBody.appendChild(tr);
   }
   (gw.models || []).forEach(m => {
     const tr = document.createElement('tr');
     cell(tr, m.id);
-    cell(tr, m.concurrency ? String(m.concurrency) : '不限', 'num');
+    cell(tr, m.concurrency ? String(m.concurrency) : '∞', 'num');
     cell(tr, String(m.inflight || 0), 'num');
     cell(tr, (m.routes || []).map(r => r.upstream_id).join(', '));
     mBody.appendChild(tr);
   });
+
   const rBody = $('recent-body');
   rBody.innerHTML = '';
   const recent = gw.recent || [];
   if (!recent.length) {
     const tr = document.createElement('tr');
-    const td = cell(tr, '暂无请求', 'empty');
+    const td = cell(tr, t('recent_empty'), 'empty');
     td.colSpan = 9;
     rBody.appendChild(tr);
   }
-  recent.slice().reverse().forEach(rec => {
+  // 快照里的 recent 已经是最新在前，这里不再反转。
+  recent.forEach(rec => {
     const tr = document.createElement('tr');
     cell(tr, fmtTime(rec.at));
     cell(tr, rec.model || '-');
     cell(tr, rec.upstream_id || '-');
-    cell(tr, rec.path || '-');
+    cell(tr, rec.path || '-', 'wrap');
     const st = document.createElement('td');
     const pill = document.createElement('span');
     pill.className = 'pill ' + (rec.status < 400 ? 'ok' : 'bad');
@@ -229,23 +422,44 @@ function render(gw, top) {
     st.appendChild(pill);
     tr.appendChild(st);
     cell(tr, (rec.queue_ms || 0) + ' ms', 'num');
-    cell(tr, (rec.ttft_ms >= 0 ? rec.ttft_ms : '-') + ' ms', 'num');
+    cell(tr, rec.ttft_ms >= 0 ? rec.ttft_ms + ' ms' : '-', 'num');
     cell(tr, (rec.duration_ms || 0) + ' ms', 'num');
     cell(tr, fmtBytes(rec.bytes), 'num');
     rBody.appendChild(tr);
   });
 }
+
+let editing = '';
 function openDialog(u) {
   editing = u ? u.id : '';
-  $('dlg-title').textContent = u ? '编辑上游 ' + u.id : '新建上游';
+  $('dlg-title').textContent = u ? t('dlg_edit') + ' · ' + u.id : t('dlg_new');
   $('f-id').value = u ? u.id : '';
   $('f-id').disabled = !!u;
   $('f-name').value = u ? (u.name || '') : '';
   $('f-url').value = u ? u.base_url : '';
   $('f-key').value = '';
+  $('f-key').placeholder = u && u.api_key_set ? t('fkey_set') : '';
   $('f-conc').value = u ? (u.concurrency || 0) : 0;
   $('f-timeout').value = u ? (u.timeout_sec || 0) : 0;
+  const mc = (u && u.model_concurrency) || {};
+  $('f-modelconc').value = Object.keys(mc).map(k => k + '=' + mc[k]).join('\n');
+  $('f-disabled').value = ((u && u.disabled_models) || []).join('\n');
   $('dlg').showModal();
+  $('f-id').focus();
+}
+function parseModelConc(text) {
+  const out = {};
+  text.split('\n').forEach(line => {
+    const s = line.trim();
+    if (!s) return;
+    const i = s.lastIndexOf('=');
+    if (i <= 0) throw new Error(s);
+    const k = s.slice(0, i).trim();
+    const v = Number(s.slice(i + 1).trim());
+    if (!k || !Number.isFinite(v) || v < 0) throw new Error(s);
+    out[k] = v;
+  });
+  return out;
 }
 async function save() {
   const payload = {
@@ -255,28 +469,82 @@ async function save() {
     api_key: $('f-key').value.trim(),
     concurrency: Number($('f-conc').value || 0),
     timeout_sec: Number($('f-timeout').value || 0),
-    enabled: true,
+    disabled_models: $('f-disabled').value.split(/[\n,，]/).map(s => s.trim()).filter(Boolean),
   };
-  if (!payload.id || !payload.base_url) { alert('ID 与地址都要填'); return; }
+  try { payload.model_concurrency = parseModelConc($('f-modelconc').value); }
+  catch (e) { toast(t('fmc') + ': ' + e.message, true); return; }
+  // 编辑时沿用原有启用状态：payload 里不带 enabled 会把停用的上游悄悄打开。
+  const cur = (window.__ups || []).find(x => x.id === editing);
+  payload.enabled = cur ? cur.enabled !== false : true;
+  if (!payload.id || !payload.base_url) { toast(t('err_required'), true); return; }
   try {
     await api('api/upstreams', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
     $('dlg').close();
+    toast(t('saved'));
     refresh();
-  } catch (e) { alert(e.message); }
+  } catch (e) { toast(e.message, true); }
 }
+
+async function openSettings() {
+  try {
+    const s = await api('api/settings');
+    $('s-bind').value = s.bind || '';
+    $('s-token').value = '';
+    $('s-queue').value = s.queue_timeout_sec;
+    $('s-recent').value = s.recent_limit;
+    $('s-log').value = s.log_enabled ? 'on' : 'off';
+    $('s-body').value = s.log_max_body_bytes;
+    $('s-keep').value = s.log_keep_days;
+    $('dlg-set').showModal();
+    $('s-bind').focus();
+  } catch (e) { toast(e.message, true); }
+}
+async function saveSettings() {
+  const body = {
+    bind: $('s-bind').value.trim(),
+    admin_token: $('s-token').value.trim(),
+    queue_timeout_sec: Number($('s-queue').value || 0),
+    recent_limit: Number($('s-recent').value || 0),
+    log_enabled: $('s-log').value === 'on',
+    log_max_body_bytes: Number($('s-body').value || 0),
+    log_keep_days: Number($('s-keep').value || 0),
+  };
+  try {
+    const r = await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    $('dlg-set').close();
+    toast(r.restart_required ? t('restart') : t('saved'));
+    refresh();
+  } catch (e) { toast(e.message, true); }
+}
+
 async function refresh() {
+  // 弹窗开着时不重建表格：3 秒一次的整表重建会把用户正要点的按钮替换掉。
+  if ($('dlg').open || $('dlg-set').open) return;
   try {
     const data = await api('api/status');
+    window.__ups = (data.gateway && data.gateway.upstreams) || [];
     render(data.gateway, data);
   } catch (e) {
-    $('health').innerHTML = '<span class="dot bad"></span> 未就绪';
+    const health = $('health');
+    health.className = 'pill bad';
+    health.innerHTML = '<span class="dot bad"></span> ' + (e.message || 'offline');
   }
 }
+
+if (location.pathname.startsWith('/plugin/')) $('console').hidden = false;
 $('btn-add').onclick = () => openDialog(null);
 $('btn-cancel').onclick = () => $('dlg').close();
 $('btn-save').onclick = save;
+$('btn-settings').onclick = openSettings;
+$('btn-set-cancel').onclick = () => $('dlg-set').close();
+$('btn-set-save').onclick = saveSettings;
+$('btn-lang').onclick = () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  localStorage.setItem('us.lang', lang);
+  location.reload();
+};
 refresh();
 setInterval(refresh, 3000);
 </script>

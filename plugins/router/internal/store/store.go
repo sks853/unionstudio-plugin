@@ -104,7 +104,14 @@ type RecentConfig struct {
 
 // Config 是落盘的完整配置。
 type Config struct {
-	Listen string `json:"listen"`
+	// Bind 是数据面绑定的主机（端口由平台注入 US_PORT_DATA）。
+	// 默认只绑回环：这个端口既跑 /v1 又跑管理接口，绑到全网卡就等于
+	// 把上游配置交给同网段的任何人。
+	Bind string `json:"bind"`
+	// AdminToken 非空时，来自非回环地址的管理接口必须带上它。
+	// 回环（含平台反代）与同源页面不受影响。
+	AdminToken string `json:"admin_token"`
+	Listen     string `json:"listen"`
 	// AdminListen 是管理面板与 /api 的地址，和对外服务分开：
 	// 停掉对外服务时面板仍然可用。默认本机回环。
 	AdminListen      string       `json:"admin_listen"`
@@ -120,6 +127,7 @@ type Config struct {
 
 // 常量约束，校验与前端提示共用。
 const (
+	DefaultBind          = "127.0.0.1"
 	DefaultListen        = "127.0.0.1:8080"
 	DefaultAdminListen   = "127.0.0.1:8081"
 	DefaultQueueTimeout  = 30
@@ -133,6 +141,7 @@ const (
 // Default 返回一份空配置的默认值。
 func Default() *Config {
 	return &Config{
+		Bind:             DefaultBind,
 		Listen:           DefaultListen,
 		AdminListen:      DefaultAdminListen,
 		QueueTimeoutSec:  DefaultQueueTimeout,
@@ -153,6 +162,10 @@ func Default() *Config {
 
 // ApplyDefaults 补齐缺失字段，让老配置文件能平滑升级。
 func ApplyDefaults(c *Config) {
+	if c.Bind = strings.TrimSpace(c.Bind); c.Bind == "" {
+		c.Bind = DefaultBind
+	}
+	c.AdminToken = strings.TrimSpace(c.AdminToken)
 	if c.Listen == "" {
 		c.Listen = DefaultListen
 	}
@@ -215,6 +228,12 @@ func normalizePlugins(in []*PluginConfig) []*PluginConfig {
 
 // Validate 检查整份配置是否合法。
 func Validate(c *Config) error {
+	if err := validateBind(c.Bind); err != nil {
+		return err
+	}
+	if n := len(c.AdminToken); n > 128 {
+		return fmt.Errorf("admin_token 不能超过 128 字节，当前 %d", n)
+	}
 	if err := validateListen(c.Listen); err != nil {
 		return err
 	}
@@ -274,6 +293,21 @@ func Validate(c *Config) error {
 
 func validateListen(v string) error {
 	return validateAddr("listen", v)
+}
+
+// validateBind 只校验主机部分：端口由平台注入，写进 bind 会与注入值打架。
+func validateBind(v string) error {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return errors.New("bind 不能为空（不想对外就填 127.0.0.1）")
+	}
+	if strings.ContainsAny(v, " \t/") {
+		return fmt.Errorf("bind 不是合法的主机: %q", v)
+	}
+	if _, _, err := net.SplitHostPort(v); err == nil {
+		return fmt.Errorf("bind 只填主机不含端口（端口由平台分配）: %q", v)
+	}
+	return nil
 }
 
 // validateAddr 校验 host:port 形式，两个监听字段共用。
