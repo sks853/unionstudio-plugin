@@ -227,9 +227,28 @@ func (a *api) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) handleListUpstreams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"upstreams": a.st.Upstreams(),
+		"upstreams": maskUpstreams(a.st.Upstreams()),
 		"path":      a.st.Path(),
 	})
+}
+
+// upstreamDTO 是对外口径的上游：密钥换成「配没配」，明文不出这个进程。
+type upstreamDTO struct {
+	store.Upstream
+	APIKeySet bool `json:"api_key_set"`
+}
+
+func maskUpstreams(list []*store.Upstream) []upstreamDTO {
+	out := make([]upstreamDTO, 0, len(list))
+	for _, u := range list {
+		if u == nil {
+			continue
+		}
+		d := upstreamDTO{Upstream: *u, APIKeySet: strings.TrimSpace(u.APIKey) != ""}
+		d.APIKey = ""
+		out = append(out, d)
+	}
+	return out
 }
 
 // handlePutUpstream 新建或修改一只上游：只覆盖请求里带了的字段，
