@@ -41,3 +41,6 @@ go.work.sum
 config.json
 logs/
 *.tmp
+# 构建与运行产物
+/bin/
+/run/
