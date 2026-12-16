@@ -10,9 +10,7 @@
    全部来自平台样式表 /assets/app.css，壳子里外只有这一份，改一处两边一起变。
    本地只补平台还没有的两样：表格和弹窗。 */
 html,body{margin:0}
-body.embed,html.embed{background:var(--bg)}
-.page{padding:18px 22px 40px;display:flex;flex-direction:column;gap:14px}
-body.embed .page{padding:14px 18px 26px}
+.page{padding:14px 18px 26px;display:flex;flex-direction:column;gap:14px}
 .scroll{overflow-x:auto}
 .tbl{width:100%;border-collapse:collapse;min-width:760px}
 .tbl th,.tbl td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);font-size:12px;white-space:nowrap}
@@ -205,13 +203,6 @@ let lang = pickLang();
 let tokenSet = false;
 let clearingToken = false;
 const t = (k) => (DICT[lang] && DICT[lang][k]) || (DICT.zh[k] || k);
-
-// 被平台壳子嵌进来时（?embed=1）：底色与内边距跟壳子对齐，免得 iframe 里
-// 再套一层自己的留白。这里没有页头——标题、版本都是壳子的，页面只出内容。
-if (new URLSearchParams(location.search).get('embed') === '1') {
-  document.documentElement.classList.add('embed');
-  document.body.classList.add('embed');
-}
 
 function applyLang() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
