@@ -10,14 +10,15 @@
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
 header.top{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
 header.top h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap}
-header.top .sub{color:var(--muted);font-size:13px}
-header.top .addr{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 header.top .grow{flex:1}
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#21262d;color:var(--muted);white-space:nowrap}
 .pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}.pill.off{color:var(--warn)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:middle}
 .dot.bad{background:var(--bad)}
 main{padding:20px 24px 40px;display:grid;gap:16px}
+body.embed{background:transparent}
+body.embed header.top{display:none}
+body.embed main{padding:16px 18px 28px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
 .card .label{color:var(--muted);font-size:12px}
@@ -61,8 +62,6 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
 <body>
 <header class="top">
   <h1 id="title">UnionStudio</h1>
-  <span class="sub" id="subtitle"></span>
-  <span class="addr" id="addr"></span>
   <span class="grow"></span>
   <span class="pill" id="version"></span>
   <span class="pill" id="health"></span>
@@ -163,7 +162,6 @@ const $ = (id) => document.getElementById(id);
 const LANGS = ['zh', 'en'];
 const DICT = {
   zh: {
-    subtitle: '路由网关', addr_all: '所有网卡', addr_local: '本机', addr_at: '端口',
     health_ok: '网关正常', health_empty: '未配置上游', health_bad: '上游全部离线',
     health_paused: '上游全部停用',
     up: '上游在线', models: '聚合模型', flight: '在飞请求', total: '累计请求',
@@ -195,7 +193,6 @@ const DICT = {
     err_id: 'ID 只能用字母数字与 . _ -，且以字母数字开头（最长 64 位）'
   },
   en: {
-    subtitle: 'Router', addr_all: 'all interfaces', addr_local: 'loopback', addr_at: 'port',
     health_ok: 'gateway ok', health_empty: 'no upstream', health_bad: 'all upstreams down',
     health_paused: 'all upstreams disabled',
     up: 'Upstreams online', models: 'Aggregated models', flight: 'In flight', total: 'Requests',
@@ -240,9 +237,14 @@ let tokenSet = false;
 let clearingToken = false;
 const t = (k) => (DICT[lang] && DICT[lang][k]) || (DICT.zh[k] || k);
 
+// 被平台壳子嵌进来时（?embed=1）不画自己的页头。标题、版本、返回入口壳子
+// 已经有了，再画一遍就是两套框架；页头一去掉，这个页面就只是一块内容。
+if (new URLSearchParams(location.search).get('embed') === '1') {
+  document.body.classList.add('embed');
+}
+
 function applyLang() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  $('subtitle').textContent = t('subtitle');
   $('lb-up').textContent = t('up'); $('lb-models').textContent = t('models');
   $('lb-flight').textContent = t('flight'); $('lb-total').textContent = t('total');
   $('hd-up').textContent = t('hd_up'); $('btn-add').textContent = t('add');
@@ -308,20 +310,9 @@ function cell(tr, text, cls) {
   tr.appendChild(td);
   return td;
 }
-function addrText(listen) {
-  if (!listen) return '';
-  const i = listen.lastIndexOf(':');
-  const host = i >= 0 ? listen.slice(0, i) : listen;
-  const port = i >= 0 ? listen.slice(i + 1) : '';
-  let label = host;
-  if (host === '0.0.0.0' || host === '::' || host === '[::]') label = t('addr_all');
-  else if (host === '127.0.0.1' || host === '::1' || host === '[::1]') label = t('addr_local');
-  return label + ' · ' + t('addr_at') + ' ' + port;
-}
 function render(gw, top) {
   document.title = top.product || 'UnionStudio';
   $('title').textContent = top.product || 'UnionStudio';
-  $('addr').textContent = addrText(top.listen);
   $('version').textContent = 'v' + (top.version || '-');
   const ups = gw.upstreams || [];
   // 停用的上游不算在线：否则「在线 X / Y」会把不参与转发的实例也数进去。
