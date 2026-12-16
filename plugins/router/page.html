@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UnionStudio</title>
 <style>
-:root{--bg:#0d1117;--panel:#161b22;--line:#262d38;--text:#e6edf3;--muted:#8b949e;--accent:#2f81f7;--ok:#3fb950;--warn:#d29922;--bad:#f85149}
+:root{--bg:#0b0e13;--panel:#131a22;--line:#262d38;--text:#e6edf3;--muted:#8b949e;--accent:#2f81f7;--ok:#3fb950;--warn:#d29922;--bad:#f85149}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
 header.top{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
@@ -16,7 +16,9 @@ header.top .grow{flex:1}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:middle}
 .dot.bad{background:var(--bad)}
 main{padding:20px 24px 40px;display:grid;gap:16px}
-body.embed{background:transparent}
+/* 嵌在壳子里时底色跟壳子一致：透明底在 iframe 里会被画成白板，露出一截
+   白边比不嵌还难看。 */
+body.embed,html.embed{background:var(--bg)}
 body.embed header.top{display:none}
 body.embed main{padding:16px 18px 28px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
@@ -240,6 +242,7 @@ const t = (k) => (DICT[lang] && DICT[lang][k]) || (DICT.zh[k] || k);
 // 被平台壳子嵌进来时（?embed=1）不画自己的页头。标题、版本、返回入口壳子
 // 已经有了，再画一遍就是两套框架；页头一去掉，这个页面就只是一块内容。
 if (new URLSearchParams(location.search).get('embed') === '1') {
+  document.documentElement.classList.add('embed');
   document.body.classList.add('embed');
 }
 
