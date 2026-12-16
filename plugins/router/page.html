@@ -4,85 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UnionStudio</title>
+<link rel="stylesheet" href="/assets/app.css">
 <style>
-:root{--bg:#0b0e13;--panel:#131a22;--line:#262d38;--text:#e6edf3;--muted:#8b949e;--accent:#2f81f7;--ok:#3fb950;--warn:#d29922;--bad:#f85149}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
-header.top{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
-header.top h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap}
-header.top .grow{flex:1}
-.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#21262d;color:var(--muted);white-space:nowrap}
-.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}.pill.off{color:var(--warn)}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:middle}
-.dot.bad{background:var(--bad)}
-main{padding:20px 24px 40px;display:grid;gap:16px}
-/* 嵌在壳子里时底色跟壳子一致：透明底在 iframe 里会被画成白板，露出一截
-   白边比不嵌还难看。 */
+/* 这个页面不自带配色和控件样式：字体、颜色、圆角、按钮、卡片、列表头
+   全部来自平台样式表 /assets/app.css，壳子里外只有这一份，改一处两边一起变。
+   本地只补平台还没有的两样：表格和弹窗。 */
+html,body{margin:0}
 body.embed,html.embed{background:var(--bg)}
-body.embed header.top{display:none}
-body.embed main{padding:16px 18px 28px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
-.card .label{color:var(--muted);font-size:12px}
-.card .value{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
-section{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-section>header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
-section>header h2{font-size:14px;margin:0;font-weight:600}
-section>header .grow{flex:1}
+.page{padding:18px 22px 40px;display:flex;flex-direction:column;gap:14px}
+body.embed .page{padding:14px 18px 26px}
 .scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:760px}
-th,td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap}
-th{color:var(--muted);font-weight:500}
-tr:last-child td{border-bottom:0}
-td.num{font-variant-numeric:tabular-nums}
-td.wrap{white-space:normal;word-break:break-all}
-.empty{color:var(--muted);text-align:center;padding:22px;white-space:normal}
-button{font:inherit;color:var(--text);background:#21262d;border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}
-button:hover:not(:disabled){border-color:#3d444d}
-button:disabled{opacity:.55;cursor:default}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button.link{background:none;border:0;color:var(--accent);padding:2px 6px}
-button.link.danger{color:var(--bad)}
-button.link.warn{color:var(--warn)}
-a.link{color:var(--accent);text-decoration:none;padding:2px 6px;white-space:nowrap}
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px;width:min(560px,calc(100vw - 32px))}
+.tbl{width:100%;border-collapse:collapse;min-width:760px}
+.tbl th,.tbl td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);font-size:12px;white-space:nowrap}
+.tbl th{color:var(--dim);font-weight:500}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.num{font-variant-numeric:tabular-nums}
+.tbl td.wrap{white-space:normal;word-break:break-all}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line2);border-radius:var(--radius);padding:18px;width:min(560px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(0,0,0,.55)}
-dialog h3{margin:0 0 14px;font-size:15px}
+dialog h3{margin:0 0 14px;font-size:14px;font-weight:600}
 .field{display:grid;gap:5px;margin-bottom:12px}
-.field label{color:var(--muted);font-size:12px}
-.field .hint,.hint{color:var(--muted);font-size:12px}
-input[type=text],input[type=number],input[type=password],textarea,select{width:100%;padding:7px 10px;border-radius:6px;background:#0d1117;border:1px solid var(--line);color:var(--text);font:inherit}
-textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px}
-input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
+.field label{color:var(--dim);font-size:11.5px}
+.field .hint,.hint{color:var(--dim2);font-size:11.5px}
+textarea{min-height:64px;resize:vertical;font-family:var(--mono);font-size:12px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
-#toast{position:fixed;right:20px;bottom:20px;max-width:360px;padding:10px 14px;border-radius:8px;background:#1f6feb;color:#fff;font-size:13px;opacity:0;transform:translateY(8px);transition:.18s;pointer-events:none}
+button.link{background:none;border:0;color:var(--accent);padding:2px 6px}
+button.link.danger{color:var(--err)}
+button.link.warn{color:var(--warn)}
+#toast{position:fixed;right:20px;bottom:20px;max-width:360px;padding:10px 14px;border-radius:var(--radius-sm);background:var(--accent);color:#fff;font-size:12px;opacity:0;transform:translateY(8px);transition:.18s;pointer-events:none}
 #toast.show{opacity:1;transform:none}
-#toast.bad{background:#a4241f}
+#toast.bad{background:var(--err)}
 </style>
 </head>
 <body>
-<header class="top">
-  <h1 id="title">UnionStudio</h1>
-  <span class="grow"></span>
-  <span class="pill" id="version"></span>
-  <span class="pill" id="health"></span>
-  <button id="btn-settings"></button>
-  <a class="link" id="console" href="/p/overview" hidden></a>
-  <button class="link" id="btn-lang"></button>
-</header>
-<main>
-  <div class="stats">
-    <div class="card"><div class="label" id="lb-up"></div><div class="value" id="s-up">0 / 0</div></div>
-    <div class="card"><div class="label" id="lb-models"></div><div class="value" id="s-models">0</div></div>
-    <div class="card"><div class="label" id="lb-flight"></div><div class="value" id="s-flight">0</div></div>
-    <div class="card"><div class="label" id="lb-total"></div><div class="value" id="s-total">0</div></div>
+<div class="page">
+  <div class="kpis">
+    <div class="kpi"><span class="kpi-k" id="lb-up"></span><span class="kpi-v" id="s-up">0 / 0</span></div>
+    <div class="kpi"><span class="kpi-k" id="lb-models"></span><span class="kpi-v" id="s-models">0</span></div>
+    <div class="kpi"><span class="kpi-k" id="lb-flight"></span><span class="kpi-v" id="s-flight">0</span></div>
+    <div class="kpi"><span class="kpi-k" id="lb-total"></span><span class="kpi-v" id="s-total">0</span></div>
   </div>
   <section>
-    <header><h2 id="hd-up"></h2><span class="pill" id="up-count">0</span><span class="grow"></span>
-      <button class="primary" id="btn-add"></button></header>
+    <h2>
+      <span class="title" id="hd-up"></span><span class="count" id="up-count">0</span>
+      <span class="spacer"><button id="btn-settings"></button><button class="primary" id="btn-add"></button></span>
+    </h2>
     <div class="scroll">
-      <table>
+      <table class="tbl">
         <thead><tr>
           <th id="th-status"></th><th id="th-id"></th><th id="th-addr"></th><th id="th-conc"></th>
           <th id="th-busy"></th><th id="th-models"></th><th id="th-probe"></th><th></th>
@@ -92,18 +61,18 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
     </div>
   </section>
   <section>
-    <header><h2 id="hd-models"></h2></header>
+    <h2><span class="title" id="hd-models"></span></h2>
     <div class="scroll">
-      <table>
+      <table class="tbl">
         <thead><tr><th id="th-model"></th><th id="th-quota"></th><th id="th-inflight"></th><th id="th-routes"></th></tr></thead>
         <tbody id="model-body"></tbody>
       </table>
     </div>
   </section>
   <section>
-    <header><h2 id="hd-recent"></h2><span class="grow"></span><span class="sub" id="recent-note"></span></header>
+    <h2><span class="title" id="hd-recent"></span><span class="spacer"><span id="recent-note"></span></span></h2>
     <div class="scroll">
-      <table>
+      <table class="tbl">
         <thead><tr>
           <th id="th-time"></th><th id="th-rmodel"></th><th id="th-rup"></th><th id="th-path"></th><th id="th-rstatus"></th>
           <th id="th-queue"></th><th id="th-ttft"></th><th id="th-dur"></th><th id="th-bytes"></th>
@@ -112,7 +81,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
       </table>
     </div>
   </section>
-</main>
+</div>
 
 <dialog id="dlg">
   <h3 id="dlg-title"></h3>
@@ -164,8 +133,6 @@ const $ = (id) => document.getElementById(id);
 const LANGS = ['zh', 'en'];
 const DICT = {
   zh: {
-    health_ok: '网关正常', health_empty: '未配置上游', health_bad: '上游全部离线',
-    health_paused: '上游全部停用',
     up: '上游在线', models: '聚合模型', flight: '在飞请求', total: '累计请求',
     hd_up: '上游实例', add: '新建上游', hd_models: '聚合模型', hd_recent: '最近请求',
     th_status: '状态', th_id: 'ID / 名称', th_addr: '地址', th_conc: '并发', th_busy: '占用',
@@ -190,13 +157,11 @@ const DICT = {
     queue: '排队超时（秒）', recent: '最近请求条数', log: '记录请求正文',
     log_on: '开启（正文落盘）', log_off: '关闭', body: '正文上限（字节，0 = 不截断）',
     keep: '日志保留天数', set_note: '监听地址、令牌与日志参数保存后需重启插件生效；排队与条数立即生效',
-    restart: '已保存，重启插件后生效', saved: '已保存', console: '控制台',
-    confirm_del: '删除上游 ', err_required: 'ID 与地址都要填', lang: 'EN',
+    restart: '已保存，重启插件后生效', saved: '已保存',
+    confirm_del: '删除上游 ', err_required: 'ID 与地址都要填',
     err_id: 'ID 只能用字母数字与 . _ -，且以字母数字开头（最长 64 位）'
   },
   en: {
-    health_ok: 'gateway ok', health_empty: 'no upstream', health_bad: 'all upstreams down',
-    health_paused: 'all upstreams disabled',
     up: 'Upstreams online', models: 'Aggregated models', flight: 'In flight', total: 'Requests',
     hd_up: 'Upstreams', add: 'New upstream', hd_models: 'Aggregated models', hd_recent: 'Recent requests',
     th_status: 'State', th_id: 'ID / name', th_addr: 'Base URL', th_conc: 'Limit', th_busy: 'Busy',
@@ -221,8 +186,8 @@ const DICT = {
     queue: 'Queue timeout (s)', recent: 'Recent request entries', log: 'Log request bodies',
     log_on: 'On (write bodies to disk)', log_off: 'Off', body: 'Body cap (bytes, 0 = no cap)',
     keep: 'Log retention (days)', set_note: 'Bind, token and log settings apply after the plugin restarts; queue and entries apply at once',
-    restart: 'Saved — restart the plugin to apply', saved: 'Saved', console: 'Console',
-    confirm_del: 'Delete upstream ', err_required: 'ID and base URL are required', lang: '中',
+    restart: 'Saved — restart the plugin to apply', saved: 'Saved',
+    confirm_del: 'Delete upstream ', err_required: 'ID and base URL are required',
     err_id: 'ID allows letters, digits and . _ - only, must start with a letter or digit (max 64)'
   }
 };
@@ -239,8 +204,8 @@ let tokenSet = false;
 let clearingToken = false;
 const t = (k) => (DICT[lang] && DICT[lang][k]) || (DICT.zh[k] || k);
 
-// 被平台壳子嵌进来时（?embed=1）不画自己的页头。标题、版本、返回入口壳子
-// 已经有了，再画一遍就是两套框架；页头一去掉，这个页面就只是一块内容。
+// 被平台壳子嵌进来时（?embed=1）：底色与内边距跟壳子对齐，免得 iframe 里
+// 再套一层自己的留白。这里没有页头——标题、版本都是壳子的，页面只出内容。
 if (new URLSearchParams(location.search).get('embed') === '1') {
   document.documentElement.classList.add('embed');
   document.body.classList.add('embed');
@@ -276,7 +241,6 @@ function applyLang() {
   $('set-note').textContent = t('set_note');
   $('s-log').options[0].textContent = t('log_off'); $('s-log').options[1].textContent = t('log_on');
   $('btn-set-cancel').textContent = t('cancel'); $('btn-set-save').textContent = t('save');
-  $('btn-lang').textContent = t('lang'); $('console').textContent = t('console');
 }
 applyLang();
 
@@ -314,18 +278,9 @@ function cell(tr, text, cls) {
   return td;
 }
 function render(gw, top) {
-  document.title = top.product || 'UnionStudio';
-  $('title').textContent = top.product || 'UnionStudio';
-  $('version').textContent = 'v' + (top.version || '-');
   const ups = gw.upstreams || [];
   // 停用的上游不算在线：否则「在线 X / Y」会把不参与转发的实例也数进去。
   const online = ups.filter(u => u.enabled !== false && u.healthy).length;
-  const live = ups.filter(u => u.enabled !== false).length;
-  const health = $('health');
-  const cls = live === 0 ? '' : (online > 0 ? 'ok' : 'bad');
-  health.className = 'pill ' + cls;
-  health.innerHTML = '<span class="dot ' + (cls === 'bad' ? 'bad' : '') + '"></span> ' +
-    (ups.length === 0 ? t('health_empty') : (live === 0 ? t('health_paused') : (online > 0 ? t('health_ok') : t('health_bad'))));
   $('s-up').textContent = online + ' / ' + ups.length;
   $('s-models').textContent = (gw.models || []).length;
   $('s-flight').textContent = (gw.inflight || []).length;
@@ -568,13 +523,11 @@ async function refresh() {
     window.__ups = (data.gateway && data.gateway.upstreams) || [];
     render(data.gateway, data);
   } catch (e) {
-    const health = $('health');
-    health.className = 'pill bad';
-    health.innerHTML = '<span class="dot bad"></span> ' + (e.message || 'offline');
+    // 状态拉不到就别说数字：卡片上留一个破折号，表格保持上一屏。
+    $('s-up').textContent = '—';
   }
 }
 
-if (location.pathname.startsWith('/plugin/')) $('console').hidden = false;
 $('btn-add').onclick = () => openDialog(null);
 $('btn-cancel').onclick = () => $('dlg').close();
 $('btn-save').onclick = save;
@@ -586,11 +539,6 @@ $('btn-clear-token').onclick = () => {
   applyTokenUI();
 };
 $('btn-set-save').onclick = saveSettings;
-$('btn-lang').onclick = () => {
-  lang = lang === 'zh' ? 'en' : 'zh';
-  localStorage.setItem('us.lang', lang);
-  location.reload();
-};
 refresh();
 setInterval(refresh, 3000);
 </script>
