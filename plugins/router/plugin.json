@@ -1,13 +1,24 @@
 {
   "id": "router",
   "name": "路由网关",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "OpenAI 兼容的多上游聚合网关：按模型选上游、按并发排队、透传流式响应，并自带控制台页面。",
   "names": { "en": "Model Gateway" },
   "descriptions": { "en": "OpenAI-compatible multi-upstream aggregation gateway: picks an upstream by model, queues by concurrency, streams responses through, and ships its own console page." },
   "kind": "service",
   "entry": "router.exe",
-  "ui": { "mode": "custom" },
+  "ui": {
+    "mode": "custom",
+    "menus": [
+      {
+        "id": "console",
+        "label": "路由网关",
+        "labels": { "en": "Gateway" },
+        "icon": "⇄",
+        "order": 10
+      }
+    ]
+  },
   "capabilities": ["gateway", "openai"],
   "service": {
     "ports": [
