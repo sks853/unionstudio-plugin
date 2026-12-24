@@ -1,8 +1,10 @@
 {
   "id": "http-dl",
   "name": "HTTP 下载",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "把 http/https 地址交给平台下载队列，落盘在插件自己的目录里，控制台下载浮层可见。",
+  "names": { "en": "HTTP Downloader" },
+  "descriptions": { "en": "Hands http/https URLs to the platform download queue; files are stored in the plugin's own directory and shown in the console download overlay." },
   "kind": "service",
   "entry": "http-dl.exe",
   "ui": { "mode": "custom" },

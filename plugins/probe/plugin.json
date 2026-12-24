@@ -1,8 +1,10 @@
 {
   "id": "probe",
   "name": "探针",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "一次性插件示例：验证握手、能力门禁与目录注入。",
+  "names": { "en": "Probe" },
+  "descriptions": { "en": "One-shot sample plugin: verifies the handshake, capability gating and injected directories." },
   "kind": "oneshot",
   "entry": "probe.exe",
   "protocol": 1,

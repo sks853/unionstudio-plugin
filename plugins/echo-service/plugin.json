@@ -1,8 +1,10 @@
 {
   "id": "echo-service",
   "name": "回声服务",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "常驻插件示例：平台分配端口、平台反代到 /plugin/echo-service/。",
+  "names": { "en": "Echo Service" },
+  "descriptions": { "en": "Sample resident service plugin: the platform assigns a port and reverse-proxies /plugin/echo-service/ to it." },
   "kind": "service",
   "entry": "echo-service.exe",
   "ui": { "mode": "custom" },
