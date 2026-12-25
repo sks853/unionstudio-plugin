@@ -120,6 +120,10 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/files", s.api.Files)
 	mux.HandleFunc("GET /api/hub/logo", s.api.Logo)
 
+	// 容器页面与来源视图静态资源（需读取插件目录，走本进程快照）。
+	mux.HandleFunc("GET /api/hub/page", s.handleHubPage)
+	mux.HandleFunc("GET /api/hub/view/{id}/{name}", s.handleHubView)
+
 	// 插件列表与配置/启停/删除写接口，路径与单体 use-engine 保持一致，
 	// 便于前端在网关切换反代目标时不改调用地址。
 	mux.HandleFunc("GET /api/hub/plugins", s.handlePluginsList)

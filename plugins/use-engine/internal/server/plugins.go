@@ -38,11 +38,7 @@ func (s *Server) pluginDir(p config.HubPlugin) string {
 // handlePluginsList 列出全部插件：清单里的元信息 + 当前加载状态 + 参数定义。
 // 装配与脱敏规则与 use-hub 共用 hubapi.BuildPluginViews。
 func (s *Server) handlePluginsList(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	plugins := append([]config.HubPlugin(nil), s.cfg.HubPlugins...)
-	cfgDir := filepath.Dir(s.cfgPath)
-	s.mu.Unlock()
-
+	cfgDir, plugins := s.hubSnapshot()
 	views := hubapi.BuildPluginViews(cfgDir, plugins, s.hubs)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"plugins": views,
