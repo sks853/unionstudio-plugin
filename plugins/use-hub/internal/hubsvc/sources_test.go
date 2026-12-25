@@ -10,6 +10,7 @@ import (
 
 	"unionstudio-plugin/plugins/internal/hub"
 	"unionstudio-plugin/plugins/internal/hubcfg"
+	"unionstudio-plugin/plugins/use-hub/internal/hubstore"
 )
 
 // 容器只读清单、不起子进程，适合在单测里验证 sources 接口的装配与 JSON 形状。
@@ -29,13 +30,16 @@ func TestSourcesEndpointWithContainer(t *testing.T) {
 	cfgDir := t.TempDir()
 	writeContainerPack(t, cfgDir)
 
-	svc := newTestService(t)
-	svc.LoadSources(cfgDir, "", []hubcfg.Plugin{{
+	st := &hubstore.Settings{Plugins: []hubcfg.Plugin{{
 		ID:   hubcfg.DefaultContainerID,
 		Name: "模型仓库",
 		Kind: hubcfg.KindContainer,
 		Dir:  "plugins/" + hubcfg.DefaultContainerID,
-	}})
+	}}}
+	svc, err := New(filepath.Join(cfgDir, "downloads"), cfgDir, st)
+	if err != nil {
+		t.Fatalf("New() 失败: %v", err)
+	}
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/hub/sources", nil)

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"unionstudio/platform/plugin"
 
@@ -18,6 +19,7 @@ import (
 	"unionstudio-plugin/plugins/internal/hub"
 	"unionstudio-plugin/plugins/internal/hubapi"
 	"unionstudio-plugin/plugins/internal/hubcfg"
+	"unionstudio-plugin/plugins/use-hub/internal/hubstore"
 )
 
 // recentJobs 是摘要里最多带回的最近任务条数。
@@ -25,37 +27,76 @@ const recentJobs = 20
 
 // Service 持有 use-hub 进程的域状态。
 type Service struct {
-	root string
-	dl   *hub.Downloads
-	hubs *hub.Registry
-	api  *hubapi.Handlers
+	root   string
+	cfgDir string
+	dl     *hub.Downloads
+	hubs   *hub.Registry
+	api    *hubapi.Handlers
+
+	// writeMu 串行化插件配置变更：改 Settings、落盘、重建来源注册表是一个临界区，
+	// 避免两个写请求互相覆盖文件或用旧列表替换新注册表。
+	writeMu  sync.Mutex
+	settings *hubstore.Settings
 }
 
-// New 在 root（通常是 US_DATA_DIR/downloads）下建立下载队列与空来源注册表。
+// New 建立下载队列、来源注册表，并按 st（hub.json）完成首次装配。
+// downloadsDir 通常是 US_DATA_DIR/downloads，cfgDir 是 hub.json 与 plugins/ 所在目录。
 // 模型目录/下载目录权威未来由 use-models 的 models.paths 提供；在那之前
 // 独立进程只写自己的数据目录，不与 use-engine 的模型目录交叉。
-// 来源列表由 main 读取 hub.json 后经 LoadSources 装配。
-func New(root string) (*Service, error) {
-	root = filepath.Clean(root)
-	if err := os.MkdirAll(root, 0o755); err != nil {
+func New(downloadsDir, cfgDir string, st *hubstore.Settings) (*Service, error) {
+	downloadsDir = filepath.Clean(downloadsDir)
+	if err := os.MkdirAll(downloadsDir, 0o755); err != nil {
 		return nil, err
 	}
+	if st == nil {
+		st = &hubstore.Settings{Plugins: []hubcfg.Plugin{}}
+	}
 	dl := hub.NewDownloads(2)
-	dl.SetRootDir(root)
+	dl.SetRootDir(downloadsDir)
 	reg := hub.NewRegistry()
-	return &Service{root: root, dl: dl, hubs: reg, api: hubapi.New(reg)}, nil
+	s := &Service{
+		root:     downloadsDir,
+		cfgDir:   filepath.Clean(cfgDir),
+		dl:       dl,
+		hubs:     reg,
+		api:      hubapi.New(reg),
+		settings: st,
+	}
+	s.reloadLocked()
+	return s, nil
 }
 
 // RootDir 返回下载沙箱根目录。
 func (s *Service) RootDir() string { return s.root }
 
-// LoadSources 按持久化条目装配容器与来源并整体替换注册表。
-// cfgDir 是 hub.json 所在目录，插件相对路径相对它解析；defaultID 是默认来源。
-// 物理拆分初期只在启动时装配一次；安装/启停/保存接口迁入后会支持热替换。
-func (s *Service) LoadSources(cfgDir, defaultID string, plugins []hubcfg.Plugin) {
-	srcs, containers := hub.BuildSources(plugins, cfgDir, s.dl)
-	s.hubs.Replace(srcs, containers, defaultID)
+// reloadLocked 按当前设置重建容器与来源并整体替换注册表。
+// 调用方必须持有 writeMu（或处于构造期，尚无并发）。
+func (s *Service) reloadLocked() {
+	srcs, containers := hub.BuildSources(s.settings.Plugins, s.cfgDir, s.dl)
+	s.hubs.Replace(srcs, containers, s.settings.Default)
 }
+
+// persistLocked 校验并原子写回 hub.json，成功后热替换来源注册表。
+// 调用方必须持有 writeMu。校验失败以 statusError 返回 400，落盘失败返回 500。
+func (s *Service) persistLocked() error {
+	if err := hubcfg.ValidatePlugins(s.settings.Plugins); err != nil {
+		return statusError{code: http.StatusBadRequest, msg: err.Error()}
+	}
+	if err := s.settings.Save(s.cfgDir); err != nil {
+		return statusError{code: http.StatusInternalServerError, msg: "保存配置失败: " + err.Error()}
+	}
+	// Save 内部做了归一化（清洗坏条目、校正默认来源），按归一化结果重建。
+	s.reloadLocked()
+	return nil
+}
+
+// statusError 让 HTTP 层区分参数错误（400）与服务器错误（500）。
+type statusError struct {
+	code int
+	msg  string
+}
+
+func (e statusError) Error() string { return e.msg }
 
 // Jobs 返回下载任务聚合摘要（hub.jobs 的载荷）。
 func (s *Service) Jobs() usecontract.JobsResult {
@@ -78,6 +119,12 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/siblings", s.api.Siblings)
 	mux.HandleFunc("GET /api/hub/files", s.api.Files)
 	mux.HandleFunc("GET /api/hub/logo", s.api.Logo)
+
+	// 插件配置/启停/删除写接口，路径与单体 use-engine 保持一致，
+	// 便于前端在网关切换反代目标时不改调用地址。
+	mux.HandleFunc("POST /api/hub/plugins/{id}/config", s.handlePluginConfig)
+	mux.HandleFunc("POST /api/hub/plugins/{id}/toggle", s.handlePluginToggle)
+	mux.HandleFunc("DELETE /api/hub/plugins/{id}", s.handlePluginRemove)
 	return mux
 }
 

@@ -10,11 +10,13 @@ import (
 	"unionstudio/platform/plugin"
 
 	"unionstudio-plugin/pkg/usecontract"
+	"unionstudio-plugin/plugins/use-hub/internal/hubstore"
 )
 
 func newTestService(t *testing.T) *Service {
 	t.Helper()
-	svc, err := New(filepath.Join(t.TempDir(), "downloads"))
+	cfgDir := t.TempDir()
+	svc, err := New(filepath.Join(cfgDir, "downloads"), cfgDir, &hubstore.Settings{})
 	if err != nil {
 		t.Fatalf("New() 失败: %v", err)
 	}

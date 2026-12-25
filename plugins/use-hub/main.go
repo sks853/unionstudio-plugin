@@ -48,12 +48,11 @@ func main() {
 		}
 	}
 
-	svc, err := hubsvc.New(filepath.Join(dataDir, "downloads"))
+	svc, err := hubsvc.New(filepath.Join(dataDir, "downloads"), dataDir, settings)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "初始化下载目录失败: "+err.Error())
+		fmt.Fprintln(os.Stderr, "初始化仓库服务失败: "+err.Error())
 		os.Exit(1)
 	}
-	svc.LoadSources(dataDir, settings.Default, settings.Plugins)
 
 	addr := "127.0.0.1:" + port
 	ln, err := net.Listen("tcp", addr)
