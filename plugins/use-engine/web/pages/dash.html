@@ -1,0 +1,47 @@
+﻿<link rel="stylesheet" href="/engine/assets/engine.css">
+  <section class="page active" id="page-dash">
+  <section class="stats">
+    <div class="stat"><div class="k" data-i18n="本地模型">本地模型</div><div class="v" id="sModels">—</div><div class="s" id="sDirs">扫描目录</div></div>
+    <div class="stat"><div class="k" data-i18n="已加载实例">已加载实例</div><div class="v" id="sLoaded">—</div><div class="s" id="sLoadedSub">就绪 / 全部</div></div>
+    <div class="stat"><div class="k" data-i18n="运行时">运行时</div><div class="v" id="sBackend">—</div><div class="s" id="sRtVer">—</div></div>
+    <div class="stat"><div class="k" data-i18n="显存占用">显存占用</div><div class="v" id="sVram">—</div><div class="s" id="sGpu">—</div></div>
+    <div class="stat"><div class="k" data-i18n="并行数">并行数</div><div class="v" id="sConc">—</div><div class="s" id="sConcSub"></div></div>
+    <div class="stat"><div class="k" data-i18n="模型社区">模型社区</div><div class="v" id="sHub">—</div><div class="s" id="sHubSub"></div></div>
+  </section>
+
+  <div class="dash2">
+    <section class="panel">
+      <div class="panel-head"><h2 data-i18n="服务信息">服务信息</h2></div>
+      <div class="props">
+        <div class="prow"><span data-i18n="版本">版本</span><b id="dVer">—</b></div>
+        <div class="prow"><span data-i18n="构建时间">构建时间</span><b id="dBuilt">—</b></div>
+        <div class="prow"><span data-i18n="运行时长">运行时长</span><b id="dUp">—</b></div>
+        <div class="prow"><span data-i18n="监听地址">监听地址</span><b id="dListen">—</b></div>
+        <div class="prow"><span data-i18n="模型目录">模型目录</span><b id="dDirs">—</b></div>
+        <div class="prow"><span data-i18n="OpenAI 入口">OpenAI 入口</span><b id="dV1" style="font-family:ui-monospace,Consolas,monospace">—</b></div>
+        <div class="prow"><span data-i18n="模型占用">模型占用</span><b id="dSize">—</b></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2 data-i18n="模型概览">模型概览</h2></div>
+      <div class="props">
+        <div class="prow"><span data-i18n="本地模型">本地模型</span><b id="dTotal">—</b></div>
+        <div class="prow"><span data-i18n="视觉模型">视觉模型</span><b id="dVision">—</b></div>
+        <div class="prow"><span data-i18n="收藏">收藏</span><b id="dFav">—</b></div>
+        <div class="prow"><span data-i18n="最近加载">最近加载</span><b id="dRecent">—</b></div>
+        <div class="prow"><span data-i18n="异常模型">异常模型</span><b id="dBroken">—</b></div>
+        <div class="prow"><span data-i18n="下载任务">下载任务</span><b id="dJobs">—</b></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="已加载实例">已加载实例</h2><span class="sub" id="instSub"></span>
+    </div>
+    <div id="instWrap"><div class="empty" data-i18n="还没有加载任何模型">还没有加载任何模型</div></div>
+  </section>
+  </section>
+
+<script src="/engine/assets/engine.js"></script>
+

@@ -1,0 +1,45 @@
+<link rel="stylesheet" href="/engine/assets/engine.css">
+  <section class="page active" id="page-hub">
+  <section class="panel">
+    <!-- 这一页的正文由仓库容器插件提供（包里的 page.html）：平台只留挂载点。 -->
+    <div id="hubMount"></div>
+    <!-- 没有容器：这一页不该有正文，只留一句说明和去装插件的路。 -->
+    <div class="hub-none" id="hubNone" hidden>
+      <div class="empty" data-i18n="没有仓库容器，先安装一个">没有仓库容器，先安装一个</div>
+      <div><button class="ghost" onclick="pickPluginZip()" data-i18n="安装插件…">安装插件…</button></div>
+    </div>
+  </section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 data-i18n="模型插件">模型插件</h2>
+    <div class="right"><button onclick="pickPluginZip()" data-i18n="安装插件…">安装插件…</button></div>
+  </div>
+  <div class="panel-body">
+    <div id="plugList"></div>
+    <input type="file" id="plugZip" accept=".zip,application/zip" multiple style="display:none" onchange="installPlugins(this)">
+  </div>
+</section>  </section>
+
+  <div class="dl-pop" id="dlPop" hidden>
+    <div class="dl-pop-head">
+      <h3 data-i18n="下载任务">下载任务</h3>
+      <span style="flex:1"></span>
+      <button class="ghost sm" onclick="cleanJobs()" data-i18n="清理已完成">清理已完成</button>
+      <button class="ghost sm" onclick="toggleDlPop(false)" title="关闭">✕</button>
+    </div>
+    <div class="dl-pop-body" id="jobsWrap"><div class="empty" data-i18n="暂无下载任务">暂无下载任务</div></div>
+  </div>
+
+  <!-- 插件参数浮层：表单完全由插件包里的 plugin.json 决定，平台不预设字段。 -->
+  <div class="dl-pop plug-pop" id="plugPop" hidden>
+    <div class="dl-pop-head">
+      <h3 id="plugPopTitle">插件设置</h3>
+      <span style="flex:1"></span>
+      <button class="ghost sm" onclick="closePluginCfg()" title="关闭">✕</button>
+    </div>
+    <div class="dl-pop-body" id="plugPopBody"></div>
+  </div>
+
+
+<script src="/engine/assets/engine.js"></script>

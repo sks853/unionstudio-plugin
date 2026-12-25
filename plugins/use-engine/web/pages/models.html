@@ -1,0 +1,79 @@
+<link rel="stylesheet" href="/engine/assets/engine.css">
+  <section class="page active" id="page-models">
+  <section class="panel">
+    <div class="panel-head"><h2 data-i18n="模型搜索目录">模型搜索目录</h2></div>
+    <div class="panel-body" id="mdBody"><div class="empty" data-i18n="读取中…">读取中…</div></div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2 data-i18n="下载位置">下载位置</h2></div>
+    <div class="panel-body">
+      <div class="field">
+        <label><span data-i18n="下载目录">下载目录</span><span class="q" tabindex="0" data-tip="必须是模型目录本身或它的子目录"></span></label>
+        <div class="dir-add">
+          <input id="set_dl_dir" data-i18n-ph="留空就用第一个模型目录" placeholder="留空就用第一个模型目录">
+          <button class="ghost" onclick="pickDownloadDir()" data-i18n="浏览…">浏览…</button>
+          <button onclick="saveDownloadDir()" data-i18n="保存">保存</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="模型库">模型库</h2><span class="sub" id="modelSub"></span>
+      <div class="right"><button class="ghost" onclick="refreshModels()" data-i18n="探测模型">探测模型</button></div>
+    </div>
+    <div class="toolbar">
+      <span class="searchbox">
+        <input type="search" id="modelFilter" data-i18n-ph="按名称 / 架构 / 量化 / 路径过滤"
+               placeholder="按名称 / 架构 / 量化 / 路径过滤" oninput="onSearchInput()">
+        <button class="clr" id="modelClr" onclick="clearModelFilter()" title="清空">×</button>
+      </span>
+      <div class="chips" id="modelChips">
+        <button class="chip on" data-f="all" onclick="setModelFilter('all')" data-i18n="全部">全部</button>
+        <button class="chip" data-f="vision" onclick="setModelFilter('vision')" data-i18n="视觉">视觉</button>
+        <button class="chip" data-f="loaded" onclick="setModelFilter('loaded')" data-i18n="已加载">已加载</button>
+        <button class="chip" data-f="starred" onclick="setModelFilter('starred')" data-i18n="收藏">收藏</button>
+        <button class="chip" data-f="recent" onclick="setModelFilter('recent')" data-i18n="最近">最近</button>
+        <button class="chip" data-f="broken" onclick="setModelFilter('broken')" data-i18n="异常">异常</button>
+        <button class="chip" id="pinChip" onclick="togglePin()" data-i18n="收藏置顶">收藏置顶</button>
+      </div>
+      <span class="spacer"></span>
+      <select id="modelSort" class="mini-sel" onchange="onSortChange(this.value)" title="排序">
+        <option value="name" data-i18n="按名称">按名称</option>
+        <option value="size" data-i18n="按大小">按大小</option>
+        <option value="ctx" data-i18n="按上下文">按上下文</option>
+        <option value="quant" data-i18n="按量化">按量化</option>
+        <option value="recent" data-i18n="按最近使用">按最近使用</option>
+      </select>
+      <div class="seg" id="modelView">
+        <button data-v="list" onclick="setModelView('list')" title="列表">☰</button>
+        <button data-v="grid" onclick="setModelView('grid')" title="卡片">▦</button>
+      </div>
+    </div>
+    <div class="bulkbar" id="bulkBar" style="display:none">
+      <label class="chk"><input type="checkbox" id="selAll" onchange="selAllPage(this.checked)"> <span data-i18n="全选本页">全选本页</span></label>
+      <span id="bulkInfo" data-i18n="已选 0">已选 0</span>
+      <span class="spacer"></span>
+      <button class="ghost" onclick="bulkAction('load')" data-i18n="批量加载">批量加载</button>
+      <button class="ghost" onclick="bulkAction('stop')" data-i18n="批量卸载">批量卸载</button>
+      <button class="ghost" onclick="clearSel()" data-i18n="取消选择">取消选择</button>
+    </div>
+    <div class="lib-dl" id="libDl" style="display:none"></div>
+    <div class="lib-stats" id="modelStats"></div>
+    <div class="scroll" id="modelWrap" onscroll="onModelScroll()"><div class="empty" data-i18n="扫描中…">扫描中…</div></div>
+  </section>
+  </section>
+
+  <section class="page" id="page-model">
+  <section class="panel">
+    <div class="panel-head">
+      <h2 id="mdlTitle" data-i18n="模型详情">模型详情</h2><span class="sub" id="mdlSub"></span>
+      <div class="right"><button class="ghost" onclick="go('models')" data-i18n="返回模型库">返回模型库</button></div>
+    </div>
+    <div class="panel-body" id="mdlBody"><div class="empty" data-i18n="读取中…">读取中…</div></div>
+  </section>
+  </section>
+
+<script src="/engine/assets/engine.js"></script>
+
+

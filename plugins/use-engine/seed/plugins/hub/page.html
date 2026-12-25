@@ -1,0 +1,30 @@
+<!-- 模型仓库的页面。这一页由容器插件提供，平台只给挂载点和 /api/hub/* 接口。
+     换一个容器插件，这一页的版式就跟着换，平台代码不用动。
+     约定：容器只画界面，数据一律从平台接口取；来源插件带视图时，结果区交给来源画。 -->
+<div class="hub-tabs" id="hubTabs"></div>
+<!-- 两个互斥状态都不预置显示：等 /api/hub/sources 回来再决定，避免先露出搜索框。 -->
+<div class="hub" id="hubBody" hidden>
+  <div class="hub-list">
+    <div class="hub-search">
+      <input type="search" id="hubQuery" data-i18n-ph="搜索模型…" placeholder="搜索模型…" onkeydown="if(event.key==='Enter')hubSearch()">
+      <label class="tog" title="只检索 GGUF 仓库，USE 只能加载 GGUF"><input type="checkbox" id="hubGGUF" onchange="hubSearch()"><span data-i18n="仅 GGUF">仅 GGUF</span></label>
+      <button class="primary" id="hubSearchBtn" onclick="hubSearch()" data-i18n="搜索">搜索</button>
+      <span class="pill" id="hubPill" data-i18n="未检索">未检索</span>
+    </div>
+    <div class="hub-scroll" id="hubWrap"><div class="empty" data-i18n="输入关键词检索模型">输入关键词检索模型</div></div>
+    <div class="hub-foot" id="hubFoot" style="display:none"></div>
+  </div>
+  <div class="hub-detail" id="hubDetail">
+    <div class="empty" data-i18n="从左侧选择一个模型查看详情">从左侧选择一个模型查看详情</div>
+  </div>
+</div>
+<!-- 有容器但没有来源：页面在，内容为空。 -->
+<div class="hub-none" id="hubEmpty" hidden>
+  <div class="empty" data-i18n="这个容器里还没有来源插件">这个容器里还没有来源插件</div>
+  <div><button class="ghost" onclick="pickPluginZip()" data-i18n="安装插件…">安装插件…</button></div>
+</div>
+<!-- 来源接口本身失败：不许停在「有搜索框」的假可用态。 -->
+<div class="hub-none" id="hubErr" hidden>
+  <div class="empty" id="hubErrMsg">加载来源失败</div>
+  <div><button class="ghost" onclick="loadHubSources()" data-i18n="重试">重试</button></div>
+</div>

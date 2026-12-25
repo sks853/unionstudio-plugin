@@ -1,0 +1,21 @@
+{
+  "id": "modelscope",
+  "name": "魔塔社区",
+  "version": "1.0.0",
+  "description": "在魔塔社区（ModelScope）检索模型、查看文件并下载到模型目录。",
+  "entry": "unionstudio-hub-modelscope.exe",
+  "timeout_sec": 30,
+  "kind": "repo-source",
+  "requires": ["hub"],
+  "container": "hub",
+  "capabilities": ["search", "files", "resolve", "detail", "siblings", "logo", "bulk"],
+  "config": [
+    {
+      "key": "token",
+      "label": "访问令牌",
+      "type": "password",
+      "placeholder": "可留空",
+      "hint": "只有私有仓库需要；填公开仓库的令牌也能用，但没必要。"
+    }
+  ]
+}
