@@ -5074,7 +5074,16 @@ async function refreshAll(){
 // 模型详情不是独立页面，它是模型库页里的第二个视图，切它只切视图不换页。
 const PAGE = document.body.dataset.page || "dash";
 const PAGES = { dash: "全局面板", runtime: "运行时", models: "本地模型", model: "模型详情", hub: "模型仓库", settings: "设置" };
-const PAGE_HREF = { dash: "/p/pl-use-engine-dash", runtime: "/p/pl-use-engine-runtime", models: "/p/pl-use-engine-models", hub: "/p/pl-use-engine-hub", settings: "/p/settings" };
+// 页面分属不同 USP 插件：dash/runtime/models 仍由 use-engine 承载，仓库页由
+// use-hub 承载。跨插件跳转必须写死对方的内核页路径；未来模型域再拆成独立插件时，
+// 只需更新这里的目标 id（或改由外壳注入）。
+const PAGE_HREF = {
+  dash: "/p/pl-use-engine-dash",
+  runtime: "/p/pl-use-engine-runtime",
+  models: "/p/pl-use-engine-models",
+  hub: "/p/pl-use-hub-hub",
+  settings: "/p/settings"
+};
 
 function showView(which){
   document.querySelectorAll(".page").forEach(el => el.classList.toggle("active", el.id === "page-" + which));
@@ -5116,7 +5125,9 @@ function go(page, opts){
     return;
   }
   if(PAGE === "hub"){
-    await refreshAll();
+    // 仓库页跑在 use-hub 进程：不能调 use-engine 的 status/models/instances，
+    // 只拉本域下载队列；来源、容器与插件列表由下面的 hub 初始化各自请求。
+    refreshJobs();
     // 页面归容器：loadHubSources 拿到容器后才去取它包里的页面，再按结果画。
     loadHubSources();
     loadPlugins();
@@ -5127,9 +5138,9 @@ function go(page, opts){
     const q0 = sp.get("q");
     if(q0 && $("#hubQuery")){ $("#hubQuery").value = q0; hubSearch(); }
   }
-})();// 轮询是自适应的：有实例正在加载时 700ms 一次，让百分比跟得上真实阶段；
-// 空闲时退回 2s，不空烧 CPU 和日志。
-(async function pollInstances(){
+})();// 实例轮询只属于引擎域页面：仓库页跑在 use-hub，没有 /api/instances 路由，
+// 无条件轮询会持续 404 并刷后端日志。轮询节奏仍自适应加载状态。
+if(PAGE !== "hub") (async function pollInstances(){
   try { await refreshInstances(); } catch(e){}
   // 运行时页的状态卡跟着实例变化走：否则切换过去时它还是上次渲染的快照，
   // 模型已经在跑却显示「没有进程」。
@@ -5138,10 +5149,12 @@ function go(page, opts){
   const busy = (instances || []).some(i => i.state === "starting");
   setTimeout(pollInstances, busy ? 700 : 2000);
 })();
+// 下载队列角标在引擎页与仓库页都展示，两个进程都提供 /api/hub/downloads。
 setInterval(refreshJobs, 3000);
 // 容器与来源 6 秒对一次：在别的窗口装/删插件、或者直接删掉 plugins/<id>/，
 // 界面几秒内自己跟上，不需要重启也不需要手动刷新。指纹没变就不重绘。
-setInterval(pollHubSources, 6000);
+// 仅仓库页需要；引擎三页不轮询来源。
+if(PAGE === "hub") setInterval(pollHubSources, 6000);
 // 插件插槽跟同一条 6 秒节奏走；函数内部只看当前这一页，别的页面不拉。
 setInterval(refreshSlots, 6000);
 // 概览页的模型规模：模型库没打开过也要有数，30 秒刷一次（内部还有节流）。

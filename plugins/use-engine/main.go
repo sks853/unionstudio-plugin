@@ -2,8 +2,8 @@
 // 四页界面挂到 US 内核的插件反代之后。平台注入 US_PORT_HTTP 与 US_DATA_DIR，
 // 插件自己监听回环端口、自己出页面与 /api，内核负责生命周期、鉴权与 /plugin/use-engine/ 反代。
 //
-// 第一版按业务域拆分前先以单进程承载全部接口（internal 仍按 config/engine/hub/model/server
-// 分层）；页面按内核菜单 ?view=<dash|runtime|models|hub> 输出对应片段。
+// 第一版按业务域拆分前先以单进程承载运行时/模型接口（internal 仍按 config/engine/hub/model/server
+// 分层）；页面按内核菜单 ?view=<dash|runtime|models> 输出对应片段。模型仓库页已迁至 use-hub。
 package main
 
 import (
@@ -11,19 +11,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"time"
 
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/plugin/sdk"
 
 	"unionstudio-plugin/pkg/usecontract"
+	"unionstudio-plugin/plugins/internal/webui"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
 	"unionstudio-plugin/plugins/use-engine/internal/engine"
 	"unionstudio-plugin/plugins/use-engine/internal/server"
@@ -39,19 +37,10 @@ var (
 //go:embed web/pages/*.html
 var pageFS embed.FS
 
-//go:embed web/assets/*
-var assetFS embed.FS
-
-var (
-	cssTagRe = regexp.MustCompile(`(?s)<link[^>]*engine\.css[^>]*>`)
-	jsTagRe  = regexp.MustCompile(`(?s)<script[^>]*engine\.js[^>]*>\s*</script>`)
-)
-
 var viewTitles = map[string]string{
 	"dash":    "全局面板",
 	"runtime": "运行时",
 	"models":  "本地模型",
-	"hub":     "模型仓库",
 }
 
 func main() {
@@ -97,13 +86,8 @@ func main() {
 		mux.HandleFunc(rt.Method+" "+rt.Pattern, rt.Handler)
 	}
 
-	assetsSub, err := fs.Sub(assetFS, "web/assets")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "静态资源目录缺失: "+err.Error())
-		os.Exit(1)
-	}
 	mux.Handle("GET /engine/assets/",
-		http.StripPrefix("/engine/assets/", http.FileServerFS(assetsSub)))
+		http.StripPrefix("/engine/assets/", http.FileServerFS(webui.Assets())))
 	mux.HandleFunc("GET /", serveIndex)
 
 	addr := "127.0.0.1:" + port
@@ -155,55 +139,6 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "页面缺失: "+view, http.StatusInternalServerError)
 		return
 	}
-	body := string(raw)
-	body = cssTagRe.ReplaceAllString(body, "")
-	body = jsTagRe.ReplaceAllString(body, "")
-	body = strings.ReplaceAll(body, `="/engine/assets/`, `="engine/assets/`)
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = fmt.Fprintf(w, pageShell, viewTitles[view], view, body)
+	body := webui.PrepareFragment(string(raw))
+	webui.Render(w, viewTitles[view], view, body)
 }
-
-const pageShell = `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%s</title>
-<link rel="stylesheet" href="engine/assets/engine.css">
-</head>
-<body data-page="%s">
-%s
-<script>
-(function () {
-  var base = location.pathname.replace(/\/+$/, "");
-  window.__USE_BASE__ = base;
-  var origFetch = window.fetch ? window.fetch.bind(window) : null;
-  if (!origFetch) return;
-  function prefixed(path) {
-    return path.charAt(0) === "/" &&
-      (path.indexOf("/api/") === 0 || path.indexOf("/engine/") === 0)
-      ? base + path : path;
-  }
-  window.fetch = function (input, init) {
-    try {
-      if (typeof input === "string") {
-        input = prefixed(input);
-      } else if (input && typeof input === "object" && input.url) {
-        var u = new URL(input.url, location.href);
-        if (u.origin === location.origin &&
-            (u.pathname.indexOf("/api/") === 0 || u.pathname.indexOf("/engine/") === 0)) {
-          var nu = base + u.pathname + u.search;
-          input = new Request(nu, input);
-        }
-      }
-    } catch (e) {}
-    return origFetch(input, init);
-  };
-})();
-</script>
-<script src="engine/assets/engine.js"></script>
-</body>
-</html>
-`

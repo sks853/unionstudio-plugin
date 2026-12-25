@@ -2,9 +2,9 @@
   "id": "use-engine",
   "name": "模型引擎",
   "version": "0.10.0",
-  "description": "本地模型运行时、模型库与下载仓库：全局面板、运行时、本地模型、模型仓库四页。",
+  "description": "本地模型运行时与模型库：全局面板、运行时、本地模型三页；模型仓库由 use-hub 插件提供。",
   "names": { "en": "Model Engine" },
-  "descriptions": { "en": "Local model runtime, model library and download hub: overview, runtime, models and repository." },
+  "descriptions": { "en": "Local model runtime and library: overview, runtime and models. The model hub is served by the use-hub plugin." },
   "kind": "service",
   "entry": "use-engine.exe",
   "ui": {
@@ -12,8 +12,7 @@
     "menus": [
       { "id": "dash", "label": "全局面板", "labels": { "en": "Overview" }, "icon": "▦", "order": 10 },
       { "id": "runtime", "label": "运行时", "labels": { "en": "Runtime" }, "icon": "▶", "order": 20 },
-      { "id": "models", "label": "本地模型", "labels": { "en": "Local models" }, "icon": "▤", "order": 30 },
-      { "id": "hub", "label": "模型仓库", "labels": { "en": "Model hub" }, "icon": "⇣", "order": 40 }
+      { "id": "models", "label": "本地模型", "labels": { "en": "Local models" }, "icon": "▤", "order": 30 }
     ]
   },
   "capabilities": ["model-runtime", "model-hub", "models.paths"],
