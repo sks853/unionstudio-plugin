@@ -120,8 +120,9 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/files", s.api.Files)
 	mux.HandleFunc("GET /api/hub/logo", s.api.Logo)
 
-	// 插件配置/启停/删除写接口，路径与单体 use-engine 保持一致，
+	// 插件列表与配置/启停/删除写接口，路径与单体 use-engine 保持一致，
 	// 便于前端在网关切换反代目标时不改调用地址。
+	mux.HandleFunc("GET /api/hub/plugins", s.handlePluginsList)
 	mux.HandleFunc("POST /api/hub/plugins/{id}/config", s.handlePluginConfig)
 	mux.HandleFunc("POST /api/hub/plugins/{id}/toggle", s.handlePluginToggle)
 	mux.HandleFunc("DELETE /api/hub/plugins/{id}", s.handlePluginRemove)

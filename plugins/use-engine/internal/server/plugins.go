@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"unionstudio-plugin/plugins/internal/hub"
+	"unionstudio-plugin/plugins/internal/hubapi"
 	"unionstudio-plugin/plugins/internal/pathutil"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
 )
@@ -21,26 +22,8 @@ import (
 // 平台在这里只做四件事：解压、记配置、起进程、把清单里的配置项交给用户填。
 // 它不认识魔塔，也不认识 Hugging Face——那些知识属于插件包。
 
-// pluginView 是设置页插件卡片要的一份数据。
-type pluginView struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Version     string `json:"version"`
-	Description string `json:"description"`
-	// Kind / Container 来自清单：容器只声明页面，来源声明自己挂在哪个容器下。
-	Kind       string `json:"kind"`
-	Container  string `json:"container"`
-	Dir        string `json:"dir"`
-	Entry      string `json:"entry"`
-	TimeoutSec int    `json:"timeout_sec"`
-	Disabled   bool   `json:"disabled"`
-	// Packaged 为 false 表示这是老写法的命令式配置，没有清单也就没有参数面板。
-	Packaged bool              `json:"packaged"`
-	Loaded   bool              `json:"loaded"`
-	Error    string            `json:"error"`
-	Fields   []hub.Field       `json:"fields"`
-	Config   map[string]string `json:"config"`
-}
+// 插件列表视图的 DTO 与装配规则已下沉到 plugins/internal/hubapi，
+// 与独立 use-hub 进程共用同一份字段、脱敏与加载状态逻辑。
 
 // pluginsRoot 是插件包解压后的根目录，与 config.json 同级。
 func (s *Server) pluginsRoot() string {
@@ -53,68 +36,18 @@ func (s *Server) pluginDir(p config.HubPlugin) string {
 }
 
 // handlePluginsList 列出全部插件：清单里的元信息 + 当前加载状态 + 参数定义。
+// 装配与脱敏规则与 use-hub 共用 hubapi.BuildPluginViews。
 func (s *Server) handlePluginsList(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	cfg := s.cfg
+	plugins := append([]config.HubPlugin(nil), s.cfg.HubPlugins...)
+	cfgDir := filepath.Dir(s.cfgPath)
 	s.mu.Unlock()
 
-	live := map[string]hub.SourceInfo{}
-	for _, it := range s.hubs.List() {
-		live[it.ID] = it
-	}
-	// 容器不在来源里（它没有进程），加载状态单独取一份。
-	containers := map[string]hub.ContainerInfo{}
-	for _, c := range s.hubs.Containers() {
-		containers[c.ID] = c
-	}
-
-	out := make([]pluginView, 0, len(cfg.HubPlugins))
-	for _, p := range cfg.HubPlugins {
-		v := pluginView{
-			ID:         p.ID,
-			Name:       p.Name,
-			Kind:       p.Kind,
-			TimeoutSec: p.TimeoutSec,
-			Disabled:   p.Disabled,
-			Dir:        p.Dir,
-			Entry:      p.Entry,
-			Config:     map[string]string{},
-		}
-		if dir := s.pluginDir(p); dir != "" {
-			if m, err := hub.ReadManifest(dir); err == nil {
-				v.Packaged = true
-				v.Version = m.Version
-				v.Description = m.Description
-				v.Fields = m.Fields
-				v.Kind = m.Kind
-				v.Container = m.Container
-				if v.Name == "" {
-					v.Name = m.Name
-				}
-			}
-		}
-		for k, val := range p.Config {
-			if isSecretField(k) && val != "" {
-				v.Config[k] = maskSecret(val)
-				continue
-			}
-			v.Config[k] = val
-		}
-		if it, ok := live[p.ID]; ok {
-			v.Loaded = it.Enabled
-			v.Error = it.Error
-		} else if c, ok := containers[p.ID]; ok {
-			v.Loaded = c.Loaded
-			v.Error = c.Error
-		} else if p.Disabled {
-			v.Error = ""
-		}
-		if v.Name == "" {
-			v.Name = p.ID
-		}
-		out = append(out, v)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"plugins": out, "root": s.pluginsRoot()})
+	views := hubapi.BuildPluginViews(cfgDir, plugins, s.hubs)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"plugins": views,
+		"root":    hubapi.PluginsRoot(cfgDir),
+	})
 }
 
 // handlePluginInstall 接收一个或多个 .zip 插件包。
@@ -473,24 +406,5 @@ func hasCap(caps []string, op string) bool {
 	return false
 }
 
-// isSecretField 判断某个配置项是不是凭据。按名字识别，不要求插件作者额外声明。
-func isSecretField(k string) bool {
-	k = strings.ToLower(k)
-	for _, s := range []string{"token", "key", "secret", "password", "passwd", "credential"} {
-		if strings.Contains(k, s) {
-			return true
-		}
-	}
-	return false
-}
-
-// maskSecret 只露末四位：够用户确认「填的是哪把钥匙」，不足以泄露它。
-func maskSecret(v string) string {
-	if v == "" {
-		return ""
-	}
-	if len(v) <= 4 {
-		return "***"
-	}
-	return "***" + v[len(v)-4:]
-}
+// 凭据识别与脱敏已下沉到 hubcfg.IsSecretKey / hubcfg.MaskSecret，
+// 与独立 use-hub 进程及配置保存逻辑共用同一份规则。

@@ -19,6 +19,7 @@ import (
 
 	"unionstudio-plugin/plugins/internal/hub"
 	"unionstudio-plugin/plugins/internal/hubapi"
+	"unionstudio-plugin/plugins/internal/hubcfg"
 	"unionstudio-plugin/plugins/internal/pathutil"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
 	"unionstudio-plugin/plugins/use-engine/internal/engine"
@@ -1490,7 +1491,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		masked := make(map[string]string, len(plugins[i].Config))
 		for k, v := range plugins[i].Config {
-			if isSecretField(k) && v != "" {
+			if hubcfg.IsSecretKey(k) && v != "" {
 				masked[k] = maskToken(v)
 				continue
 			}
@@ -1584,7 +1585,7 @@ func (s *Server) applyConfigKeep(in config.Config, keepPlugins bool) (map[string
 			}
 		}
 		for k, v := range p.Config {
-			if !isSecretField(k) {
+			if !hubcfg.IsSecretKey(k) {
 				continue
 			}
 			if v != "" && !strings.Contains(v, "***") {
