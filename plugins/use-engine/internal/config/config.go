@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"unionstudio-plugin/plugins/internal/hubcfg"
 	"unionstudio-plugin/plugins/internal/pathutil"
 )
 
@@ -51,38 +52,10 @@ type Config struct {
 // Dirty 表示 Load 期间改过结构，调用方应当把配置写回一次。
 func (c Config) Dirty() bool { return c.dirty }
 
-// HubPlugin 是一个模型社区插件。
-//
-// 两种形态并存：
-//   - 插件包（推荐）：Dir 指向解压目录，Entry 是目录里的可执行文件，
-//     Name / TimeoutSec / 配置项都来自包里的 plugin.json；
-//   - 老写法：直接写 Command（可执行文件或解释器）+ Args，不打包也能用。
-type HubPlugin struct {
-	// ID 是来源标识，会出现在接口参数里，只能用字母、数字、下划线和短横线。
-	ID string `json:"id"`
-	// Name 是界面上的展示名；留空用插件自己 describe 的名字。
-	Name string `json:"name"`
-	// Dir 是插件包目录，相对配置文件所在目录（如 plugins/modelscope）。
-	Dir string `json:"dir,omitempty"`
-	// Kind 是这个插件在平台里的角色（repo-container / repo-source / app），来自清单。
-	// 记在配置里是为了清单被删掉时还知道它原本是什么：容器丢了要报「容器没加载」，
-	// 而不是凭空出现一个加载失败的来源。
-	Kind string `json:"kind,omitempty"`
-	// Entry 是 Dir 里的可执行文件；容器不需要。
-	Entry string `json:"entry,omitempty"`
-	// Command 是老写法的可执行文件；Entry 为空时才用。
-	Command string   `json:"command,omitempty"`
-	Args    []string `json:"args,omitempty"`
-	// Env 是额外环境变量；插件配置项会另以 HUB_CFG_* 传入。
-	Env map[string]string `json:"env,omitempty"`
-	// Config 是插件在 plugin.json 里声明的配置项的值（令牌也在这里的 token 项）。
-	Config map[string]string `json:"config,omitempty"`
-	// Token 是旧版的单令牌字段，读取时并入 Config["token"]，之后不再写。
-	Token      string `json:"token,omitempty"`
-	TimeoutSec int    `json:"timeout_sec"`
-	// Disabled 为 true 时保留配置但不加载，方便临时停用。
-	Disabled bool `json:"disabled"`
-}
+// HubPlugin 是模型仓库来源/容器条目。结构与清洗规则已沉到共享 hubcfg 包，
+// 供拆分后的独立 use-hub 进程复用；这里保留类型别名，使既有调用方与
+// engine.json 持久化格式不变。
+type HubPlugin = hubcfg.Plugin
 
 const (
 	DefaultListen = "127.0.0.1:8099"
@@ -304,17 +277,13 @@ func SeedDefaultPlugin(c *Config, cfgDir, exeName string) bool {
 	return true
 }
 
-// manifestName 与 hub.ManifestName 一致；这里留一份避免 config 反向依赖 hub。
-const manifestName = "plugin.json"
-
-// kindRepoContainer 与 hub.KindRepoContainer 一致，同样避免反向依赖。
-const kindRepoContainer = "repo-container"
-
-// DefaultContainerID 是随包发布的默认容器（模型仓库页）的标识。
-const DefaultContainerID = "hub"
-
-// DefaultContainerName 是它没写 name 时的兜底展示名。
-const DefaultContainerName = "模型仓库"
+// 仓库域常量统一来自 hubcfg；保留本包短名/导出名以减少既有调用点改动。
+const (
+	manifestName         = hubcfg.ManifestName
+	kindRepoContainer    = hubcfg.KindContainer
+	DefaultContainerID   = hubcfg.DefaultContainerID
+	DefaultContainerName = hubcfg.DefaultContainerName
+)
 
 // SeedContainer 在首次运行时登记随包发布的默认容器。
 // 返回 true 表示配置有变化，调用方负责落盘。
@@ -358,36 +327,16 @@ func SeedContainer(c *Config, cfgDir string) bool {
 	return true
 }
 
-// manifestLite 只取种子阶段关心的几个字段。
-type manifestLite struct {
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`
-	Entry      string `json:"entry"`
-	TimeoutSec int    `json:"timeout_sec"`
-}
+// manifestLite 是种子阶段读取的清单字段，定义在 hubcfg。
+type manifestLite = hubcfg.ManifestLite
 
 func readManifestLite(dir string) manifestLite {
-	var m manifestLite
-	b, err := os.ReadFile(filepath.Join(dir, manifestName))
-	if err != nil {
-		return m
-	}
-	_ = json.Unmarshal(b, &m)
-	return m
+	return hubcfg.ReadManifestLite(dir)
 }
 
-// migrateLegacyToken 把旧版单令牌字段并入插件配置表。
+// migrateLegacyToken 把旧版单令牌字段并入插件配置表（实现见 hubcfg）。
 func migrateLegacyToken(p *HubPlugin) {
-	if p.Token == "" {
-		return
-	}
-	if p.Config == nil {
-		p.Config = map[string]string{}
-	}
-	if p.Config["token"] == "" {
-		p.Config["token"] = p.Token
-	}
-	p.Token = ""
+	hubcfg.MigrateLegacyToken(p)
 }
 
 // adoptPluginDirs 把只写了命令的老条目认领到 plugins/<id>/：
@@ -424,79 +373,26 @@ func (c *Config) adoptPluginDirs(cfgDir string) bool {
 	return changed
 }
 
-// DefaultHubSource 是随程序发布、默认启用的第一个模型社区插件的标识。
-// 它没有任何特权：删掉它，模型库就退化成「没有可用来源」，界面提示去设置里加。
-const DefaultHubSource = "modelscope"
+// 默认来源/超时等常量统一来自 hubcfg，保留导出名兼容既有调用。
+const (
+	DefaultHubSource     = hubcfg.DefaultSource
+	DefaultHubName       = hubcfg.DefaultSourceName
+	DefaultPluginTimeout = hubcfg.DefaultPluginTimeout
+)
 
-// DefaultHubName 是这个插件在界面上的展示名。
-const DefaultHubName = "魔塔社区"
-
-// DefaultPluginTimeout 是插件的默认超时（秒）。
-const DefaultPluginTimeout = 30
-
-// cleanHubPlugins 丢掉既没有包目录也没有命令的条目，并对 id 去重。
-// 手改坏的配置不该让整个模型库打不开，坏的那条跳过就行。
+// cleanHubPlugins 清洗规则见 hubcfg.CleanPlugins。
 func cleanHubPlugins(in []HubPlugin) []HubPlugin {
-	out := make([]HubPlugin, 0, len(in))
-	seen := map[string]bool{}
-	for _, p := range in {
-		p.ID = strings.TrimSpace(p.ID)
-		p.Name = strings.TrimSpace(p.Name)
-		p.Command = strings.TrimSpace(p.Command)
-		p.Dir = strings.TrimSpace(p.Dir)
-		p.Entry = strings.TrimSpace(p.Entry)
-		// 有包目录就按包来（Entry 缺了运行时再从清单读）；没有包目录必须有命令。
-		if p.Dir == "" && p.Command == "" {
-			continue
-		}
-		if p.ID == "" || seen[p.ID] {
-			continue
-		}
-		// 环境变量里的 key 不能带 = 或空，直接滤掉这种明显写坏的项。
-		if p.Env != nil {
-			env := make(map[string]string, len(p.Env))
-			for k, v := range p.Env {
-				k = strings.TrimSpace(k)
-				if k == "" || strings.Contains(k, "=") {
-					continue
-				}
-				env[k] = v
-			}
-			p.Env = env
-		}
-		if p.TimeoutSec <= 0 {
-			p.TimeoutSec = 30
-		}
-		if p.TimeoutSec < 1 {
-			p.TimeoutSec = 1
-		}
-		if p.TimeoutSec > 600 {
-			p.TimeoutSec = 600
-		}
-		seen[p.ID] = true
-		out = append(out, p)
-	}
-	return out
+	return hubcfg.CleanPlugins(in)
 }
 
-// hasPluginID 只看条目在不在，不管停没停用；种子逻辑用它避免把停用的默认插件又加一份。
+// hasPluginID 见 hubcfg.HasID。
 func hasPluginID(list []HubPlugin, id string) bool {
-	for _, p := range list {
-		if p.ID == id {
-			return true
-		}
-	}
-	return false
+	return hubcfg.HasID(list, id)
 }
 
-// hasHubPlugin 判断某个标识是否在插件列表里且没被停用。
+// hasHubPlugin 见 hubcfg.HasEnabled。
 func hasHubPlugin(list []HubPlugin, id string) bool {
-	for _, p := range list {
-		if p.ID == id && !p.Disabled {
-			return true
-		}
-	}
-	return false
+	return hubcfg.HasEnabled(list, id)
 }
 
 // isCapacityLevel 判断档位字符串是否属于那五个合法取值。
@@ -649,17 +545,7 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// validPluginID 限定来源标识的字符集：它会出现在 URL 查询参数和配置里。
+// validPluginID 字符集校验见 hubcfg.ValidID。
 func validPluginID(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
-		default:
-			return false
-		}
-	}
-	return true
+	return hubcfg.ValidID(s)
 }
