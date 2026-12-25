@@ -19,6 +19,7 @@ import (
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/plugin/sdk"
 
+	"unionstudio-plugin/plugins/internal/hub"
 	"unionstudio-plugin/plugins/use-hub/internal/hubstore"
 	"unionstudio-plugin/plugins/use-hub/internal/hubsvc"
 )
@@ -41,6 +42,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "读取 hub.json 失败: "+err.Error())
 		os.Exit(1)
 	}
+	// 先把随包的 hub 容器/来源文件释放到数据目录，再做一次性种子登记：
+	// 否则首次 Seed 看不到 plugin.json，来源会退化成裸命令、容器也不会登记。
+	if exePath, err := os.Executable(); err == nil {
+		hub.CopyMissingTree(
+			filepath.Join(filepath.Dir(exePath), "seed", "plugins"),
+			filepath.Join(dataDir, "plugins"))
+	}
+
 	if settings.Seed(dataDir, hubstore.DefaultSourceExe) {
 		if err := settings.Save(dataDir); err != nil {
 			fmt.Fprintln(os.Stderr, "写入 hub.json 失败: "+err.Error())
