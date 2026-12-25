@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 
-	"unionstudio-plugin/plugins/use-engine/internal/hub"
+	"unionstudio-plugin/plugins/internal/hub"
 )
 
 func main() {

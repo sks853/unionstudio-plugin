@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"unionstudio-plugin/plugins/use-engine/internal/pathutil"
+	"unionstudio-plugin/plugins/internal/pathutil"
 )
 
 // 探测一个 backend 要真的把 llama-server 起起来跑 --version。机器上装了十几个

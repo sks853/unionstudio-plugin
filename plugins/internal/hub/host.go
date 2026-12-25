@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"unionstudio-plugin/plugins/use-engine/internal/pathutil"
+	"unionstudio-plugin/plugins/internal/pathutil"
 )
 
 // Host 是「插件调用平台」的那一侧。

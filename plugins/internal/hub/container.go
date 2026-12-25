@@ -22,8 +22,8 @@ type ContainerInfo struct {
 	Layout string `json:"layout"`
 	// Page 表示容器包里带了自己的页面：有它时这一页由插件提供，
 	// 宿主只给挂载点和 /api/hub/* 接口。
-	Page   bool `json:"page"`
-	Loaded bool `json:"loaded"`
+	Page   bool   `json:"page"`
+	Loaded bool   `json:"loaded"`
 	Error  string `json:"error"`
 }
 

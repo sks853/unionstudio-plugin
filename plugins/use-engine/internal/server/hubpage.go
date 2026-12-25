@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"unionstudio-plugin/plugins/use-engine/internal/hub"
+	"unionstudio-plugin/plugins/internal/hub"
 )
 
 // 页面归插件：容器在包里带 page.html，宿主只提供挂载点和接口。
@@ -95,6 +95,3 @@ func (s *Server) dirOfPluginID(id string) string {
 	}
 	return ""
 }
-
-
-

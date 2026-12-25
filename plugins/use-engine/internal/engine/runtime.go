@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"unionstudio-plugin/plugins/use-engine/internal/pathutil"
+	"unionstudio-plugin/plugins/internal/pathutil"
 )
 
 // Runtime 是一个可用的推理运行时（当前只支持 llama.cpp 的 llama-server）。

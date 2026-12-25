@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"unionstudio-plugin/plugins/use-engine/internal/pathutil"
+	"unionstudio-plugin/plugins/internal/pathutil"
 )
 
 // Config 是 USE 的全部可配置项。运行时只读这份结构，改配置后立即生效。

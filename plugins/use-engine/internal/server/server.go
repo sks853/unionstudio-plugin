@@ -18,11 +18,11 @@ import (
 	"sync"
 	"time"
 
+	"unionstudio-plugin/plugins/internal/hub"
+	"unionstudio-plugin/plugins/internal/pathutil"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
 	"unionstudio-plugin/plugins/use-engine/internal/engine"
-	"unionstudio-plugin/plugins/use-engine/internal/hub"
 	"unionstudio-plugin/plugins/use-engine/internal/model"
-	"unionstudio-plugin/plugins/use-engine/internal/pathutil"
 	"unionstudio-plugin/plugins/use-engine/internal/web"
 )
 
@@ -376,7 +376,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /", s.handleIndex)
 	return withCORS(mux)
 }
-
 
 // withCORS 让浏览器里的网页直接调这个本地入口。
 //

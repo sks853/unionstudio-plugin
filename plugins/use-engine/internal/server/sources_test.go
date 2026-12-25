@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"unionstudio-plugin/plugins/internal/hub"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
-	"unionstudio-plugin/plugins/use-engine/internal/hub"
 )
 
 // writePack 在 cfgDir/plugins/<id>/ 里放一份清单。

@@ -526,11 +526,10 @@ var probeBuildErr error
 func buildProbe(t *testing.T) string {
 	t.Helper()
 	probeBuildOnce.Do(func() {
-		root, err := filepath.Abs(filepath.Join("..", ".."))
-		if err != nil {
-			probeBuildErr = err
-			return
-		}
+		// 夹具在包内 testdata/hub-probe。用当前测试文件定位包目录作为构建目录，
+		// 不依赖测试进程工作目录，包目录层级调整后也不会错位。
+		_, thisFile, _, _ := runtime.Caller(0)
+		pkgDir := filepath.Dir(thisFile)
 		name := "hub-probe"
 		if runtime.GOOS == "windows" {
 			name += ".exe"
@@ -539,8 +538,8 @@ func buildProbe(t *testing.T) string {
 		// 编译本身也给个上限：构建缓存被别的进程占住时，测试应当失败而不是一直挂着。
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", "build", "-o", out, "./packaging/hub-probe")
-		cmd.Dir = root
+		cmd := exec.CommandContext(ctx, "go", "build", "-o", out, "./testdata/hub-probe")
+		cmd.Dir = pkgDir
 		if b, err := cmd.CombinedOutput(); err != nil {
 			probeBuildErr = &buildError{msg: string(b), err: err}
 			return

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"unionstudio-plugin/plugins/internal/hub"
+	"unionstudio-plugin/plugins/internal/pathutil"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
-	"unionstudio-plugin/plugins/use-engine/internal/hub"
-	"unionstudio-plugin/plugins/use-engine/internal/pathutil"
 )
 
 // 模型社区插件：装一个 zip、按包里的清单渲染参数、每个插件在仓库页占一块面板。
