@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"unionstudio/platform/plugin"
+	"unionstudio/platform/plugin/sdk"
 
 	"unionstudio-plugin/pkg/usecontract"
 	"unionstudio-plugin/plugins/internal/hub"
@@ -37,6 +38,12 @@ type Service struct {
 	// 避免两个写请求互相覆盖文件或用旧列表替换新注册表。
 	writeMu  sync.Mutex
 	settings *hubstore.Settings
+
+	// paths 是模型/下载目录权威来源（经 plugin.call 调 use-engine）。
+	// 默认为绑定宿主后的 plugin.call 实现；测试可经 SetPathsProvider 替换。
+	paths  PathsProvider
+	hostMu sync.RWMutex
+	host   *sdk.Host
 }
 
 // New 建立下载队列、来源注册表，并按 st（hub.json）完成首次装配。
@@ -62,12 +69,17 @@ func New(downloadsDir, cfgDir string, st *hubstore.Settings) (*Service, error) {
 		api:      hubapi.New(reg),
 		settings: st,
 	}
+	s.paths = pathsFunc(s.hostModelsPaths)
 	s.reloadLocked()
 	return s, nil
 }
 
 // RootDir 返回下载沙箱根目录。
 func (s *Service) RootDir() string { return s.root }
+
+// SetPathsProvider 注入模型目录查询实现（生产为宿主 plugin.call 客户端）。
+// 构造后、HTTP 开始服务前调用一次即可。
+func (s *Service) SetPathsProvider(p PathsProvider) { s.paths = p }
 
 // reloadLocked 按当前设置重建容器与来源并整体替换注册表。
 // 调用方必须持有 writeMu（或处于构造期，尚无并发）。
@@ -121,8 +133,9 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/page", s.handleHubPage)
 	mux.HandleFunc("GET /api/hub/view/{id}/{name}", s.handleHubView)
 
-	// 下载队列控制（发起下载待模型目录契约）。
+	// 下载队列：发起、列表、取消、删除与清空。落盘目录经 models.paths 取模型域权威。
 	mux.HandleFunc("GET /api/hub/downloads", s.handleDownloads)
+	mux.HandleFunc("POST /api/hub/downloads", s.handleDownloadStart)
 	mux.HandleFunc("POST /api/hub/downloads/{id}/cancel", s.handleDownloadCancel)
 	mux.HandleFunc("POST /api/hub/downloads/{id}/delete", s.handleDownloadDelete)
 	mux.HandleFunc("DELETE /api/hub/downloads", s.handleDownloadClean)

@@ -8,6 +8,7 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -22,6 +23,7 @@ import (
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/plugin/sdk"
 
+	"unionstudio-plugin/pkg/usecontract"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
 	"unionstudio-plugin/plugins/use-engine/internal/engine"
 	"unionstudio-plugin/plugins/use-engine/internal/server"
@@ -118,8 +120,16 @@ func main() {
 				OK:           true,
 				Name:         "模型引擎",
 				Version:      version,
-				Capabilities: []string{"model-runtime", "model-hub"},
+				Capabilities: []string{"model-runtime", "model-hub", usecontract.OpModelsPaths},
 			}
+		}
+		// 模型/下载目录权威：use-hub 下载前经宿主 plugin.call 读取。
+		if req.Op == usecontract.OpModelsPaths {
+			raw, err := json.Marshal(srv.ModelPaths())
+			if err != nil {
+				return plugin.Response{OK: false, Error: "目录信息序列化失败: " + err.Error()}
+			}
+			return plugin.Response{OK: true, Data: raw}
 		}
 		return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}
 	})

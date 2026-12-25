@@ -11,6 +11,7 @@
     "mode": "custom"
   },
   "capabilities": ["model-hub"],
+  "calls": ["use-engine"],
   "service": {
     "ports": [
       { "name": "http", "label": "HTTP 端口", "default": 18103 }

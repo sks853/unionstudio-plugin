@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"unionstudio-plugin/pkg/usecontract"
 	"unionstudio-plugin/plugins/internal/hub"
 	"unionstudio-plugin/plugins/internal/hubapi"
 	"unionstudio-plugin/plugins/internal/hubcfg"
@@ -91,6 +92,17 @@ func New(cfgPath string, cfg config.Config, mgr *engine.Manager, version, commit
 // 目录回退规则与未来独立 use-hub 进程共用 hub.ResolveDownloadDir，避免两处不一致。
 func downloadRoot(cfg config.Config) string {
 	return hub.ResolveDownloadDir(cfg.DownloadDir, cfg.ModelDirs, "")
+}
+
+// ModelPaths 返回模型/下载目录权威，供 use-hub 经宿主 plugin.call 的
+// models.paths 操作读取。切片复制避免调用方与 HTTP 写配置临界区共享底层数组。
+func (s *Server) ModelPaths() usecontract.Paths {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return usecontract.Paths{
+		ModelDirs:   append([]string(nil), s.cfg.ModelDirs...),
+		DownloadDir: s.cfg.DownloadDir,
+	}
 }
 
 // DetectRuntimes 读取（或重新探测）本机运行时。force=false 时走缓存，

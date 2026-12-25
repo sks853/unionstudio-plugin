@@ -71,7 +71,9 @@ func main() {
 	}
 	go func() { _ = http.Serve(ln, svc.Handler()) }()
 
-	sdk.ServeService(func(req plugin.Request, _ *sdk.Host) plugin.Response {
+	sdk.ServeService(func(req plugin.Request, host *sdk.Host) plugin.Response {
+		// 首帧即宿主通道；绑定后下载等 HTTP 请求才能经 plugin.call 取模型目录。
+		svc.BindHost(host)
 		if req.Op == "describe" {
 			return svc.Describe(version)
 		}

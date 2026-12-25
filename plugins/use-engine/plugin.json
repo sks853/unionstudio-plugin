@@ -16,7 +16,7 @@
       { "id": "hub", "label": "模型仓库", "labels": { "en": "Model hub" }, "icon": "⇣", "order": 40 }
     ]
   },
-  "capabilities": ["model-runtime", "model-hub"],
+  "capabilities": ["model-runtime", "model-hub", "models.paths"],
   "service": {
     "ports": [
       { "name": "http", "label": "HTTP 端口", "default": 18101 }
