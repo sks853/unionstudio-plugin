@@ -34,7 +34,7 @@ func TestBuildSourcesSplitsContainers(t *testing.T) {
 		{ID: "hub", Name: "模型仓库", Kind: "repo-container", Dir: "plugins/hub"},
 		{ID: "src", Name: "某来源", Kind: "repo-source", Dir: "plugins/src", Entry: "nope.exe"},
 	}}
-	srcs, containers := buildSources(cfg, cfgDir, hub.NewDownloads(1))
+	srcs, containers := hub.BuildSources(cfg.HubPlugins, cfgDir, hub.NewDownloads(1))
 
 	if len(containers) != 1 {
 		t.Fatalf("应当识别出 1 个容器，实际 %d：%+v", len(containers), containers)
@@ -71,7 +71,7 @@ func TestBuildSourcesKeepsBrokenContainer(t *testing.T) {
 	cfg := config.Config{HubPlugins: []config.HubPlugin{
 		{ID: "hub", Name: "模型仓库", Kind: "repo-container", Dir: "plugins/hub"},
 	}}
-	srcs, containers := buildSources(cfg, cfgDir, hub.NewDownloads(1))
+	srcs, containers := hub.BuildSources(cfg.HubPlugins, cfgDir, hub.NewDownloads(1))
 	if len(srcs) != 0 {
 		t.Fatalf("不该有来源，实际 %d", len(srcs))
 	}
@@ -87,7 +87,7 @@ func TestBuildSourcesDisabledContainer(t *testing.T) {
 	cfg := config.Config{HubPlugins: []config.HubPlugin{
 		{ID: "hub", Name: "模型仓库", Kind: "repo-container", Dir: "plugins/hub", Disabled: true},
 	}}
-	_, containers := buildSources(cfg, cfgDir, hub.NewDownloads(1))
+	_, containers := hub.BuildSources(cfg.HubPlugins, cfgDir, hub.NewDownloads(1))
 	if len(containers) != 1 {
 		t.Fatalf("停用的容器也要在列表里，实际 %+v", containers)
 	}
@@ -99,9 +99,9 @@ func TestBuildSourcesDisabledContainer(t *testing.T) {
 // 注册表里默认来源不能是容器：容器没有检索能力，指到它等于没有默认来源。
 func TestRegistryDefaultSkipsContainer(t *testing.T) {
 	reg := hub.NewRegistry()
-	srcs, containers := buildSources(config.Config{HubPlugins: []config.HubPlugin{
+	srcs, containers := hub.BuildSources([]config.HubPlugin{
 		{ID: "hub", Name: "模型仓库", Kind: "repo-container", Dir: "plugins/hub"},
-	}}, t.TempDir(), hub.NewDownloads(1))
+	}, t.TempDir(), hub.NewDownloads(1))
 	reg.Replace(srcs, containers, "hub")
 	if got := reg.DefaultID(); got != "" {
 		t.Fatalf("没有来源时默认来源应当为空，实际 %q", got)

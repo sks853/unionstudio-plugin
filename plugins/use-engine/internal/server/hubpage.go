@@ -29,7 +29,7 @@ func (s *Server) containerDir(id string) (string, string, bool) {
 		if p.Disabled {
 			continue
 		}
-		dir := packDir(p, cfgDir)
+		dir := hub.PackDir(p, cfgDir)
 		if dir == "" {
 			continue
 		}
@@ -90,7 +90,7 @@ func (s *Server) dirOfPluginID(id string) string {
 	cfgDir := filepath.Dir(s.cfgPath)
 	for _, p := range cfg.HubPlugins {
 		if p.ID == id {
-			return packDir(p, cfgDir)
+			return hub.PackDir(p, cfgDir)
 		}
 	}
 	return ""

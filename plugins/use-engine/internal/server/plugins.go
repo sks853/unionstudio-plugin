@@ -49,7 +49,7 @@ func (s *Server) pluginsRoot() string {
 
 // pluginDir 返回某个条目对应的包目录绝对路径；命令式条目返回空。
 func (s *Server) pluginDir(p config.HubPlugin) string {
-	return packDir(p, filepath.Dir(s.cfgPath))
+	return hub.PackDir(p, filepath.Dir(s.cfgPath))
 }
 
 // handlePluginsList 列出全部插件：清单里的元信息 + 当前加载状态 + 参数定义。
