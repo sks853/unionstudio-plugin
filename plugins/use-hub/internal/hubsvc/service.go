@@ -134,6 +134,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/view/{id}/{name}", s.handleHubView)
 
 	// 下载队列：发起、列表、取消、删除与清空。落盘目录经 models.paths 取模型域权威。
+	mux.HandleFunc("GET /api/hub/download-target", s.handleDownloadTarget)
 	mux.HandleFunc("GET /api/hub/downloads", s.handleDownloads)
 	mux.HandleFunc("POST /api/hub/downloads", s.handleDownloadStart)
 	mux.HandleFunc("POST /api/hub/downloads/{id}/cancel", s.handleDownloadCancel)

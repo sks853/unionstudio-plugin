@@ -24,6 +24,41 @@ func (s *Service) handleDownloads(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": s.dl.List()})
 }
 
+// handleDownloadTarget 只读解析“下一次下载会落到哪个目录”，供仓库页在发起
+// 下载前展示权威位置。它与 handleDownloadStart 走同一个 planDownload，避免
+// 界面提示目录与实际落盘不一致。
+//
+// 模型域在线但未配置目录时返回 200 + configured=false（前端引导去本地模型页
+// 配置），而不是把它当成接口故障；模型域不可达时按约定降级到本进程下载沙箱，
+// 并以 sandbox=true 告知前端这是降级位置。
+func (s *Service) handleDownloadTarget(w http.ResponseWriter, r *http.Request) {
+	paths, err := s.modelsPaths(r.Context())
+	reachable := err == nil
+	resp := map[string]any{
+		"reachable":    reachable,
+		"configured":   false,
+		"sandbox":      false,
+		"dir":          "",
+		"model_dirs":   paths.ModelDirs,
+		"download_dir": paths.DownloadDir,
+	}
+	if !reachable {
+		resp["reason"] = "models_unreachable"
+	}
+	dir, _, derr := planDownload("", paths, s.root, reachable)
+	if derr != nil {
+		resp["message"] = derr.Error()
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	resp["configured"] = true
+	resp["dir"] = dir
+	if !reachable {
+		resp["sandbox"] = true
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // handleDownloadStart 发起一次下载。落盘目录以模型域 models.paths 为权威：
 // 优先请求显式目录/下载位置，其次第一个模型目录；模型域不可达时降级到本进程
 // 下载沙箱。来源由 source 字段决定，魔塔与未来的其他社区走同一条队列。

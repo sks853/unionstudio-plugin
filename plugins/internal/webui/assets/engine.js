@@ -3617,6 +3617,22 @@ async function savePluginCfg(){
 }
 /* ---------- 下载位置 ---------- */
 // 下载落盘位置只在这里改；详情页与文件列表都读同一个值，不再各自写死第一个模型目录。
+// 仓库页跑在 use-hub 进程，拿不到 use-engine 的 status；下载目录由后端跨插件
+// models.paths 解析后经 /api/hub/download-target 返回。打开详情/文件弹窗时刷新。
+let hubTarget = { dir: "" };
+async function loadHubTarget(){
+  if(PAGE !== "hub") return;
+  try {
+    const j = await api("/api/hub/download-target");
+    hubTarget.dir = (j && j.dir) || "";
+  } catch(e){ hubTarget.dir = ""; }
+}
+// 下载提示目录：引擎三页沿用本进程 status；仓库页用跨插件解析出的权威目录。
+function downloadDirText(){
+  if(PAGE === "hub") return hubTarget.dir || "";
+  return (status.download_dir || (status.model_dirs || [])[0]) || "";
+}
+
 async function loadDownloadDir(){
   const el = $("#set_dl_dir");
   if(!el) return;
@@ -4534,7 +4550,10 @@ async function openHubDetail(repo){
   const box = $("#hubDetail");
   box.innerHTML = '<div class="empty">' + t("读取中…") + '</div>';
   try {
-    const d = await api("/api/hub/detail?repo=" + encodeURIComponent(repo) + hubSrcParam(), {timeout:45000});
+    const [, d] = await Promise.all([
+      loadHubTarget(),
+      api("/api/hub/detail?repo=" + encodeURIComponent(repo) + hubSrcParam(), {timeout:45000})
+    ]);
     hubDetail = d;
     box.innerHTML = detailHTML(d);
     box.scrollTop = 0;
@@ -4553,7 +4572,7 @@ function detailHTML(d){
   const params = fmtParams(m.params);
   const desc = d.description || m.description || (m.tasks||[]).join(" · ") || "";
   const quants = d.quants || [];
-  const dir = (status.download_dir || (status.model_dirs||[])[0]) || "";
+  const dir = downloadDirText();
   const fileCount = quants.reduce((a,q)=>a + ((q.files||[]).length||1), 0);
   // 版本列表跟详情一起回来了，打开就能换，不用再发一次请求。
   const sibs = (d.siblings || [])
@@ -4894,11 +4913,12 @@ async function openHubFiles(repo){
       <div class="right"><button class="ghost" onclick="closeModal()">${t("关闭")}</button></div></div>
     <div class="modal-body"><div id="filesBox" class="empty">${t("读取中…")}</div></div></div>`);
   try {
+    await loadHubTarget();
     const j = await api("/api/hub/files?repo=" + encodeURIComponent(repo) + hubSrcParam(), {timeout:45000});
     const files = (j.files||[]).slice().sort((a,b)=> a.size - b.size);
     const gguf = files.filter(f => /\.gguf$/i.test(f.name));
     const others = files.filter(f => !/\.gguf$/i.test(f.name));
-    const dir = (status.download_dir || (status.model_dirs||[])[0]) || "";
+    const dir = downloadDirText();
     $("#filesBox").innerHTML =
       `<div class="hint" style="margin-bottom:8px">${t("下载目录：")}<span class="mono">${esc(dir||t("未配置"))}</span></div>` +
       `<table><thead><tr><th style="width:36px"></th><th>${t("文件")}</th><th class="mono">${t("大小")}</th><th style="width:110px">${t("操作")}</th></tr></thead><tbody>` +
@@ -5128,6 +5148,7 @@ function go(page, opts){
     // 仓库页跑在 use-hub 进程：不能调 use-engine 的 status/models/instances，
     // 只拉本域下载队列；来源、容器与插件列表由下面的 hub 初始化各自请求。
     refreshJobs();
+    loadHubTarget();
     // 页面归容器：loadHubSources 拿到容器后才去取它包里的页面，再按结果画。
     loadHubSources();
     loadPlugins();
