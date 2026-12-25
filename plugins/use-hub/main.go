@@ -19,6 +19,7 @@ import (
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/plugin/sdk"
 
+	"unionstudio-plugin/plugins/use-hub/internal/hubstore"
 	"unionstudio-plugin/plugins/use-hub/internal/hubsvc"
 )
 
@@ -34,11 +35,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	// 仓库配置独立存放在数据目录 hub.json；首启登记默认容器/来源（只种一次）。
+	settings, err := hubstore.Load(dataDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "读取 hub.json 失败: "+err.Error())
+		os.Exit(1)
+	}
+	if settings.Seed(dataDir, hubstore.DefaultSourceExe) {
+		if err := settings.Save(dataDir); err != nil {
+			fmt.Fprintln(os.Stderr, "写入 hub.json 失败: "+err.Error())
+			os.Exit(1)
+		}
+	}
+
 	svc, err := hubsvc.New(filepath.Join(dataDir, "downloads"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "初始化下载目录失败: "+err.Error())
 		os.Exit(1)
 	}
+	svc.LoadSources(dataDir, settings.Default, settings.Plugins)
 
 	addr := "127.0.0.1:" + port
 	ln, err := net.Listen("tcp", addr)

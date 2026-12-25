@@ -16,6 +16,7 @@ import (
 
 	"unionstudio-plugin/pkg/usecontract"
 	"unionstudio-plugin/plugins/internal/hub"
+	"unionstudio-plugin/plugins/internal/hubcfg"
 )
 
 // recentJobs 是摘要里最多带回的最近任务条数。
@@ -25,11 +26,13 @@ const recentJobs = 20
 type Service struct {
 	root string
 	dl   *hub.Downloads
+	hubs *hub.Registry
 }
 
-// New 在 root（通常是 US_DATA_DIR/downloads）下建立下载队列。
+// New 在 root（通常是 US_DATA_DIR/downloads）下建立下载队列与空来源注册表。
 // 模型目录/下载目录权威未来由 use-models 的 models.paths 提供；在那之前
 // 独立进程只写自己的数据目录，不与 use-engine 的模型目录交叉。
+// 来源列表由 main 读取 hub.json 后经 LoadSources 装配。
 func New(root string) (*Service, error) {
 	root = filepath.Clean(root)
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -37,11 +40,36 @@ func New(root string) (*Service, error) {
 	}
 	dl := hub.NewDownloads(2)
 	dl.SetRootDir(root)
-	return &Service{root: root, dl: dl}, nil
+	return &Service{root: root, dl: dl, hubs: hub.NewRegistry()}, nil
 }
 
 // RootDir 返回下载沙箱根目录。
 func (s *Service) RootDir() string { return s.root }
+
+// LoadSources 按持久化条目装配容器与来源并整体替换注册表。
+// cfgDir 是 hub.json 所在目录，插件相对路径相对它解析；defaultID 是默认来源。
+// 物理拆分初期只在启动时装配一次；安装/启停/保存接口迁入后会支持热替换。
+func (s *Service) LoadSources(cfgDir, defaultID string, plugins []hubcfg.Plugin) {
+	srcs, containers := hub.BuildSources(plugins, cfgDir, s.dl)
+	s.hubs.Replace(srcs, containers, defaultID)
+}
+
+// SourcesView 是 GET /api/hub/sources 的载荷，字段与 use-engine 同名接口一致，
+// 前端未来切到 use-hub 反代时不需要改读取结构。
+type SourcesView struct {
+	Containers []hub.ContainerInfo `json:"containers"`
+	Sources    []hub.SourceInfo    `json:"sources"`
+	Default    string              `json:"default"`
+}
+
+// Sources 返回当前容器、来源与默认来源。
+func (s *Service) Sources() SourcesView {
+	return SourcesView{
+		Containers: s.hubs.Containers(),
+		Sources:    s.hubs.List(),
+		Default:    s.hubs.DefaultID(),
+	}
+}
 
 // Jobs 返回下载任务聚合摘要（hub.jobs 的载荷）。
 func (s *Service) Jobs() usecontract.JobsResult {
@@ -56,6 +84,9 @@ func (s *Service) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/hub/jobs", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.Jobs())
+	})
+	mux.HandleFunc("GET /api/hub/sources", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, s.Sources())
 	})
 	return mux
 }
