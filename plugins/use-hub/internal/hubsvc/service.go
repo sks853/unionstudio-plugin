@@ -127,6 +127,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /api/hub/plugins/install", s.handlePluginInstall)
 	mux.HandleFunc("POST /api/hub/plugins/{id}/config", s.handlePluginConfig)
 	mux.HandleFunc("POST /api/hub/plugins/{id}/toggle", s.handlePluginToggle)
+	mux.HandleFunc("POST /api/hub/plugins/{id}/op", s.handlePluginOp)
 	mux.HandleFunc("DELETE /api/hub/plugins/{id}", s.handlePluginRemove)
 	return mux
 }

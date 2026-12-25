@@ -188,6 +188,22 @@ func normalizeCap(c string) string {
 	return strings.ToLower(strings.TrimSpace(c))
 }
 
+// HasCapability 按清单显式声明判断 op 是否可用，大小写与首尾空白不敏感。
+// 供平台 HTTP 动作入口做调用前闸门：与来源子进程内部「空能力清单按检索放行」
+// 的兼容逻辑不同，自定义 op 必须在清单里声明过，空清单一律不放行。
+func HasCapability(caps []string, op string) bool {
+	want := normalizeCap(op)
+	if want == "" {
+		return false
+	}
+	for _, c := range caps {
+		if normalizeCap(c) == want {
+			return true
+		}
+	}
+	return false
+}
+
 // capable 判断插件是否声明了某个能力。
 func (p *PluginSource) capable(op string) bool {
 	p.mu.Lock()

@@ -358,7 +358,7 @@ func (s *Server) handlePluginOp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 声明什么才调什么：没声明过的动作连进程都不起，直接拒。
-	if !hasCap(info.Capable, op) {
+	if !hub.HasCapability(info.Capable, op) {
 		writeErr(w, http.StatusBadRequest, "插件 "+id+" 没有声明 "+op+" 能力")
 		return
 	}
@@ -389,18 +389,7 @@ func (s *Server) hubSourceInfo(id string) (hub.SourceInfo, bool) {
 	return hub.SourceInfo{}, false
 }
 
-// hasCap 判断插件是否声明了某个能力。
-func hasCap(caps []string, op string) bool {
-	// 与插件侧的 normalizeCap 对齐：大小写与首尾空白都不该影响「声明过没有」，
-	// 否则插件写 " Bulk" 会在自己那边放行、在平台这边被拒。
-	want := strings.ToLower(strings.TrimSpace(op))
-	for _, c := range caps {
-		if strings.ToLower(strings.TrimSpace(c)) == want {
-			return true
-		}
-	}
-	return false
-}
+// 能力声明判定统一使用 hub.HasCapability（大小写/空白归一化与空清单拒绝）。
 
 // 凭据识别与脱敏已下沉到 hubcfg.IsSecretKey / hubcfg.MaskSecret，
 // 与独立 use-hub 进程及配置保存逻辑共用同一份规则。
