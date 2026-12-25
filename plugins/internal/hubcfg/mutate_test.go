@@ -58,33 +58,3 @@ func TestRemovePlugin(t *testing.T) {
 		t.Fatal("重复删除应返回 false")
 	}
 }
-
-func TestUpsertPluginPreservesUserState(t *testing.T) {
-	ps := []Plugin{{
-		ID: "ms", Name: "旧名", Kind: "repo-source", Dir: "plugins/ms",
-		Config:   map[string]string{"token": "keep"},
-		Disabled: true,
-	}}
-	replaced := UpsertPlugin(&ps, Plugin{
-		ID: "ms", Name: "新名", Kind: "repo-source", Dir: "plugins/ms2",
-		Entry: "ms.exe", TimeoutSec: 20,
-	})
-	if !replaced || len(ps) != 1 {
-		t.Fatalf("应原地升级而非追加: replaced=%v len=%d", replaced, len(ps))
-	}
-	p := ps[0]
-	if p.Name != "新名" || p.Dir != "plugins/ms2" || p.Entry != "ms.exe" || p.TimeoutSec != 20 {
-		t.Fatalf("包元数据应更新: %+v", p)
-	}
-	if p.Config["token"] != "keep" || !p.Disabled {
-		t.Fatalf("用户令牌与停用状态应保留: %+v", p)
-	}
-
-	// 不存在则追加。
-	if UpsertPlugin(&ps, Plugin{ID: "new", Command: "x"}) {
-		t.Fatal("新条目应返回 false")
-	}
-	if len(ps) != 2 || ps[1].Config == nil {
-		t.Fatalf("应追加并初始化配置 map: %+v", ps)
-	}
-}

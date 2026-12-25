@@ -43,11 +43,7 @@ func (s *Service) commitLocked(next []hubcfg.Plugin) error {
 		return statusError{code: http.StatusBadRequest, msg: err.Error()}
 	}
 	s.settings.Plugins = next
-	if err := s.settings.Save(s.cfgDir); err != nil {
-		return statusError{code: http.StatusInternalServerError, msg: "保存配置失败: " + err.Error()}
-	}
-	s.reloadLocked()
-	return nil
+	return s.saveAndReloadLocked()
 }
 
 type pluginConfigRequest struct {

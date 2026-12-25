@@ -76,16 +76,13 @@ func (s *Service) reloadLocked() {
 	s.hubs.Replace(srcs, containers, s.settings.Default)
 }
 
-// persistLocked 校验并原子写回 hub.json，成功后热替换来源注册表。
-// 调用方必须持有 writeMu。校验失败以 statusError 返回 400，落盘失败返回 500。
-func (s *Service) persistLocked() error {
-	if err := hubcfg.ValidatePlugins(s.settings.Plugins); err != nil {
-		return statusError{code: http.StatusBadRequest, msg: err.Error()}
-	}
+// saveAndReloadLocked 在调用方已于写锁内改好 s.settings（Plugins/Default 等）后，
+// 统一落盘并热替换来源注册表。调用方应先完成校验（见 commitLocked）。
+// Save 内部会归一化，随后按归一化结果重建。调用方必须持有 writeMu。
+func (s *Service) saveAndReloadLocked() error {
 	if err := s.settings.Save(s.cfgDir); err != nil {
 		return statusError{code: http.StatusInternalServerError, msg: "保存配置失败: " + err.Error()}
 	}
-	// Save 内部做了归一化（清洗坏条目、校正默认来源），按归一化结果重建。
 	s.reloadLocked()
 	return nil
 }
@@ -127,6 +124,7 @@ func (s *Service) Handler() http.Handler {
 	// 插件列表与配置/启停/删除写接口，路径与单体 use-engine 保持一致，
 	// 便于前端在网关切换反代目标时不改调用地址。
 	mux.HandleFunc("GET /api/hub/plugins", s.handlePluginsList)
+	mux.HandleFunc("POST /api/hub/plugins/install", s.handlePluginInstall)
 	mux.HandleFunc("POST /api/hub/plugins/{id}/config", s.handlePluginConfig)
 	mux.HandleFunc("POST /api/hub/plugins/{id}/toggle", s.handlePluginToggle)
 	mux.HandleFunc("DELETE /api/hub/plugins/{id}", s.handlePluginRemove)
