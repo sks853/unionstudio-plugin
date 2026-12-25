@@ -67,14 +67,18 @@ func TestSourcesEndpointWithContainer(t *testing.T) {
 	}
 }
 
-func TestSourcesViewEmptyRegistry(t *testing.T) {
+func TestSourcesRoutesWired(t *testing.T) {
+	// 未装配来源时，只读路由也应存在并返回 200（空列表），而不是 404。
 	svc := newTestService(t)
-	v := svc.Sources()
-	if v.Default != "" {
-		t.Fatalf("空注册表默认 id 应为空: %+v", v)
-	}
-	// 直接 JSON 序列化不应因 nil 切片报错；形状由 hub 类型的 tag 决定。
-	if _, err := json.Marshal(v); err != nil {
-		t.Fatalf("SourcesView 无法序列化: %v", err)
+	for _, path := range []string{
+		"/api/hub/sources",
+		"/api/hub/search?q=x", // 缺来源时由注册表返回错误，但路由必须存在（非 404）
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		svc.Handler().ServeHTTP(rec, req)
+		if rec.Code == http.StatusNotFound {
+			t.Fatalf("%s 路由未挂载", path)
+		}
 	}
 }

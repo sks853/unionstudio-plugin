@@ -1,9 +1,9 @@
 // Package hubsvc 是独立 use-hub 插件的应用层：装配模型仓库域的下载队列、
 // HTTP 接口与宿主 plugin.call 操作。
 //
-// 物理拆分期间，仓库协议、来源子进程与下载实现仍复用 plugins/internal/hub，
-// 不复制一份；来源检索、插件安装与下载控制接口将在后续提交从 use-engine 迁入。
-// 本包先落地不依赖模型目录权威的只读能力（健康检查、下载任务摘要 hub.jobs）。
+// 物理拆分期间，仓库协议、来源子进程、下载实现与只读 HTTP 接口都复用
+// plugins/internal/hub 与 plugins/internal/hubapi，不复制一份；插件安装配置、
+// 下载控制等写接口将在后续提交迁入。本包另提供健康检查与 hub.jobs 契约。
 package hubsvc
 
 import (
@@ -16,6 +16,7 @@ import (
 
 	"unionstudio-plugin/pkg/usecontract"
 	"unionstudio-plugin/plugins/internal/hub"
+	"unionstudio-plugin/plugins/internal/hubapi"
 	"unionstudio-plugin/plugins/internal/hubcfg"
 )
 
@@ -27,6 +28,7 @@ type Service struct {
 	root string
 	dl   *hub.Downloads
 	hubs *hub.Registry
+	api  *hubapi.Handlers
 }
 
 // New 在 root（通常是 US_DATA_DIR/downloads）下建立下载队列与空来源注册表。
@@ -40,7 +42,8 @@ func New(root string) (*Service, error) {
 	}
 	dl := hub.NewDownloads(2)
 	dl.SetRootDir(root)
-	return &Service{root: root, dl: dl, hubs: hub.NewRegistry()}, nil
+	reg := hub.NewRegistry()
+	return &Service{root: root, dl: dl, hubs: reg, api: hubapi.New(reg)}, nil
 }
 
 // RootDir 返回下载沙箱根目录。
@@ -52,23 +55,6 @@ func (s *Service) RootDir() string { return s.root }
 func (s *Service) LoadSources(cfgDir, defaultID string, plugins []hubcfg.Plugin) {
 	srcs, containers := hub.BuildSources(plugins, cfgDir, s.dl)
 	s.hubs.Replace(srcs, containers, defaultID)
-}
-
-// SourcesView 是 GET /api/hub/sources 的载荷，字段与 use-engine 同名接口一致，
-// 前端未来切到 use-hub 反代时不需要改读取结构。
-type SourcesView struct {
-	Containers []hub.ContainerInfo `json:"containers"`
-	Sources    []hub.SourceInfo    `json:"sources"`
-	Default    string              `json:"default"`
-}
-
-// Sources 返回当前容器、来源与默认来源。
-func (s *Service) Sources() SourcesView {
-	return SourcesView{
-		Containers: s.hubs.Containers(),
-		Sources:    s.hubs.List(),
-		Default:    s.hubs.DefaultID(),
-	}
 }
 
 // Jobs 返回下载任务聚合摘要（hub.jobs 的载荷）。
@@ -85,9 +71,13 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/jobs", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.Jobs())
 	})
-	mux.HandleFunc("GET /api/hub/sources", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, s.Sources())
-	})
+	// 只读仓库接口与 use-engine 共用 hubapi，路径与响应结构保持一致。
+	mux.HandleFunc("GET /api/hub/sources", s.api.Sources)
+	mux.HandleFunc("GET /api/hub/search", s.api.Search)
+	mux.HandleFunc("GET /api/hub/detail", s.api.Detail)
+	mux.HandleFunc("GET /api/hub/siblings", s.api.Siblings)
+	mux.HandleFunc("GET /api/hub/files", s.api.Files)
+	mux.HandleFunc("GET /api/hub/logo", s.api.Logo)
 	return mux
 }
 

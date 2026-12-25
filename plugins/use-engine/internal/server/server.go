@@ -3,7 +3,6 @@ package server
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"unionstudio-plugin/plugins/internal/hub"
+	"unionstudio-plugin/plugins/internal/hubapi"
 	"unionstudio-plugin/plugins/internal/pathutil"
 	"unionstudio-plugin/plugins/use-engine/internal/config"
 	"unionstudio-plugin/plugins/use-engine/internal/engine"
@@ -54,9 +54,9 @@ type Server struct {
 
 	runtimes []engine.Runtime
 
-	// logos 缓存发布方商标，免得每次刷检索列表都把同一个组织问一遍。
-	logoMu sync.Mutex
-	logos  map[string]string
+	// hubAPI 承载模型仓库只读接口（来源/检索/详情/文件/logo），与独立 use-hub
+	// 插件共用 plugins/internal/hubapi；写接口在物理拆分期间仍留在本 Server。
+	hubAPI *hubapi.Handlers
 }
 
 // New 创建服务实例；cfgPath 决定各类旁路文件的存放目录，页面由 internal/web 渲染。
@@ -69,6 +69,7 @@ func New(cfgPath string, cfg config.Config, mgr *engine.Manager, version, commit
 	reg := hub.NewRegistry()
 	srcs, containers := hub.BuildSources(cfg.HubPlugins, filepath.Dir(cfgPath), dl)
 	reg.Replace(srcs, containers, cfg.HubDefault)
+	hubAPI := hubapi.New(reg)
 	return &Server{
 		cfgPath: cfgPath,
 		version: version,
@@ -78,6 +79,7 @@ func New(cfgPath string, cfg config.Config, mgr *engine.Manager, version, commit
 		cfg:     cfg,
 		mgr:     mgr,
 		hubs:    reg,
+		hubAPI:  hubAPI,
 		dl:      dl,
 		params:  newParamsStore(cfgPath),
 		favs:    newFavStore(cfgPath),
@@ -150,7 +152,7 @@ func (s *Server) routeDefs() []routeDef {
 		{http.MethodPost, "/api/instances/batch", s.handleBatch},
 		{http.MethodDelete, "/api/instances/{id}", s.handleRemove},
 		{http.MethodGet, "/api/instances/{id}/logs", s.handleLogs},
-		{http.MethodGet, "/api/hub/sources", s.handleHubSources},
+		{http.MethodGet, "/api/hub/sources", s.hubAPI.Sources},
 		// 页面归插件：容器包里带 page.html 时，界面从这里取它；来源带视图时从这里取 view.js。
 		{http.MethodGet, "/api/hub/page", s.handleHubPage},
 		{http.MethodGet, "/api/hub/view/{id}/{name}", s.handleHubView},
@@ -160,11 +162,11 @@ func (s *Server) routeDefs() []routeDef {
 		{http.MethodPost, "/api/hub/plugins/{id}/config", s.handlePluginConfig},
 		{http.MethodPost, "/api/hub/plugins/{id}/toggle", s.handlePluginToggle},
 		{http.MethodPost, "/api/hub/plugins/{id}/op", s.handlePluginOp},
-		{http.MethodGet, "/api/hub/search", s.handleHubSearch},
-		{http.MethodGet, "/api/hub/logo", s.handleHubLogo},
-		{http.MethodGet, "/api/hub/siblings", s.handleHubSiblings},
-		{http.MethodGet, "/api/hub/detail", s.handleHubDetail},
-		{http.MethodGet, "/api/hub/files", s.handleHubFiles},
+		{http.MethodGet, "/api/hub/search", s.hubAPI.Search},
+		{http.MethodGet, "/api/hub/logo", s.hubAPI.Logo},
+		{http.MethodGet, "/api/hub/siblings", s.hubAPI.Siblings},
+		{http.MethodGet, "/api/hub/detail", s.hubAPI.Detail},
+		{http.MethodGet, "/api/hub/files", s.hubAPI.Files},
 		{http.MethodGet, "/api/hub/downloads", s.handleDownloads},
 		{http.MethodPost, "/api/hub/downloads", s.handleDownloadStart},
 		{http.MethodPost, "/api/hub/downloads/{id}/cancel", s.handleDownloadCancel},
@@ -1083,187 +1085,6 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"model": id, "lines": lines})
 }
 
-// handleHubSources 列出全部模型库来源与容器，带各自的加载状态。
-// 界面上的导航项（有没有「模型仓库」这一页）、来源下拉、以及出问题时的排查，
-// 都用这一个接口。
-func (s *Server) handleHubSources(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"containers": s.hubs.Containers(),
-		"sources":    s.hubs.List(),
-		"default":    s.hubs.DefaultID(),
-	})
-}
-
-func (s *Server) handleHubDetail(w http.ResponseWriter, r *http.Request) {
-	repo := strings.TrimSpace(r.URL.Query().Get("repo"))
-	if repo == "" {
-		writeErr(w, http.StatusBadRequest, "请指定仓库名，例如 Qwen/Qwen2.5-0.5B-Instruct-GGUF")
-		return
-	}
-	src, err := s.hubSource(r)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	d, err := sourceDetail(ctx, src, repo)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	// 同族的其他仓库顺手带上：取不到就只影响「其他版本」这一块，详情照常返回。
-	if det, ok := src.(hub.Detailer); ok {
-		sibCtx, sibCancel := context.WithTimeout(r.Context(), 12*time.Second)
-		if _, list, e := det.Siblings(sibCtx, repo); e == nil {
-			d.Siblings = list
-		}
-		sibCancel()
-	}
-	writeJSON(w, http.StatusOK, d)
-}
-
-// sourceDetail 取仓库详情。来源不带详情能力时，用文件列表拼一个最小详情，
-// 界面照样能列出文件并下载，而不是整块变空。
-func sourceDetail(ctx context.Context, src hub.Source, repo string) (*hub.Detail, error) {
-	if det, ok := src.(hub.Detailer); ok {
-		d, err := det.Detail(ctx, repo)
-		if err == nil {
-			return d, nil
-		}
-		if !errors.Is(err, hub.ErrUnsupported) {
-			return nil, err
-		}
-	}
-	files, err := src.Files(ctx, repo)
-	if err != nil {
-		return nil, err
-	}
-	d := &hub.Detail{Repo: repo, DisplayName: repo, Format: "GGUF"}
-	if i := strings.LastIndex(repo, "/"); i >= 0 {
-		d.DisplayName = repo[i+1:]
-	}
-	q := hub.Quant{Name: "全部文件"}
-	for _, f := range files {
-		q.Files = append(q.Files, hub.QFile{Name: f.Name, Size: f.Size})
-		q.Size += f.Size
-	}
-	d.Quants = []hub.Quant{q}
-	return d, nil
-}
-
-func (s *Server) handleHubSearch(w http.ResponseWriter, r *http.Request) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if q == "" {
-		writeErr(w, http.StatusBadRequest, "请输入检索关键词")
-		return
-	}
-	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	src, err := s.hubSource(r)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	models, total, err := src.Search(ctx, q, size, page)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"models": models, "query": q, "total": total, "page": page, "source": src.ID(),
-	})
-}
-
-// handleHubSiblings 找同一模型的其他仓库版本：点进原始权重仓库时，
-// 直接把能加载的 GGUF 版本递到用户面前，而不是让他自己回搜索框改词。
-func (s *Server) handleHubSiblings(w http.ResponseWriter, r *http.Request) {
-	repo := strings.TrimSpace(r.URL.Query().Get("repo"))
-	if repo == "" {
-		writeErr(w, http.StatusBadRequest, "请指定仓库名")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-	defer cancel()
-	src, err := s.hubSource(r)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	det, ok := src.(hub.Detailer)
-	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"repo": repo, "base": repo, "models": []hub.Sibling{}})
-		return
-	}
-	base, list, err := det.Siblings(ctx, repo)
-	if errors.Is(err, hub.ErrUnsupported) {
-		writeJSON(w, http.StatusOK, map[string]any{"repo": repo, "base": repo, "models": []hub.Sibling{}})
-		return
-	}
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": repo, "base": base, "models": list})
-}
-
-// handleHubLogo 返回发布方（组织/用户）的商标地址，检索列表左侧优先显示它。
-// 取不到不算错误：界面退回显示名字首字母。
-func (s *Server) handleHubLogo(w http.ResponseWriter, r *http.Request) {
-	owner := strings.TrimSpace(r.URL.Query().Get("owner"))
-	if owner == "" {
-		writeErr(w, http.StatusBadRequest, "请指定发布方")
-		return
-	}
-	s.logoMu.Lock()
-	if s.logos == nil {
-		s.logos = map[string]string{}
-	}
-	v, ok := s.logos[owner]
-	s.logoMu.Unlock()
-	if ok {
-		writeJSON(w, http.StatusOK, map[string]any{"owner": owner, "logo": v})
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	logo := ""
-	if src, err := s.hubSource(r); err == nil {
-		if det, ok := src.(hub.Detailer); ok {
-			if got, e := det.OrgAvatar(ctx, owner); e == nil {
-				logo = got
-			}
-		}
-	}
-	s.logoMu.Lock()
-	s.logos[owner] = logo
-	s.logoMu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"owner": owner, "logo": logo})
-}
-
-func (s *Server) handleHubFiles(w http.ResponseWriter, r *http.Request) {
-	repo := strings.TrimSpace(r.URL.Query().Get("repo"))
-	if repo == "" {
-		writeErr(w, http.StatusBadRequest, "请指定仓库名")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-	defer cancel()
-	src, err := s.hubSource(r)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	files, err := src.Files(ctx, repo)
-	if err != nil {
-		writeHubErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": repo, "files": files, "source": src.ID()})
-}
-
 func (s *Server) handleDownloadStart(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Source string `json:"source"`
@@ -1851,12 +1672,6 @@ func (s *Server) saveConfig() error {
 	return config.Save(s.cfgPath, cfg)
 }
 
-// hubSource 按查询参数 source 取来源；没给就用默认来源。
-// 已加载但 probe 失败的插件在这里也照常返回，让用户看到真实报错而不是「不存在」。
-func (s *Server) hubSource(r *http.Request) (hub.Source, error) {
-	return s.hubs.Get(strings.TrimSpace(r.URL.Query().Get("source")))
-}
-
 func safeUnder(dir string, roots []string) bool {
 	for _, root := range roots {
 		r, err := filepath.Abs(root)
@@ -1891,20 +1706,6 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]any{"error": msg})
-}
-
-// writeHubErr 把模型库的失败分成三类：来源不存在（配置问题，400）、
-// 离线（连不上社区）、接口失败。前端按 code 给不同提示。
-func writeHubErr(w http.ResponseWriter, err error) {
-	code := "hub_failed"
-	status := http.StatusBadGateway
-	switch {
-	case errors.Is(err, hub.ErrSourceNotFound):
-		code, status = "source_not_found", http.StatusBadRequest
-	case errors.Is(err, hub.ErrOffline):
-		code = "offline"
-	}
-	writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
 }
 
 // SetPublicListen 告诉引擎「界面上的地址是谁」：内核装配时把 admin_listen 传进来。
