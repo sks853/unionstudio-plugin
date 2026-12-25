@@ -121,6 +121,12 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/hub/page", s.handleHubPage)
 	mux.HandleFunc("GET /api/hub/view/{id}/{name}", s.handleHubView)
 
+	// 下载队列控制（发起下载待模型目录契约）。
+	mux.HandleFunc("GET /api/hub/downloads", s.handleDownloads)
+	mux.HandleFunc("POST /api/hub/downloads/{id}/cancel", s.handleDownloadCancel)
+	mux.HandleFunc("POST /api/hub/downloads/{id}/delete", s.handleDownloadDelete)
+	mux.HandleFunc("DELETE /api/hub/downloads", s.handleDownloadClean)
+
 	// 插件列表与配置/启停/删除写接口，路径与单体 use-engine 保持一致，
 	// 便于前端在网关切换反代目标时不改调用地址。
 	mux.HandleFunc("GET /api/hub/plugins", s.handlePluginsList)

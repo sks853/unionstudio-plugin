@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -1187,7 +1186,7 @@ func (s *Server) handleDownloadDelete(w http.ResponseWriter, r *http.Request) {
 		roots = append(roots, s.cfg.DownloadDir)
 	}
 	s.mu.Unlock()
-	removed, err := removeDownloadFile(job.Dest, roots)
+	removed, err := hub.RemoveJobFiles(job.Dest, roots)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -1196,80 +1195,7 @@ func (s *Server) handleDownloadDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": removed, "jobs": s.dl.List()})
 }
 
-// shardPattern 匹配 llama.cpp 的分片后缀，例如 -00001-of-00003.gguf。
-var shardPattern = regexp.MustCompile(`-\d{5}-of-\d{5}(\.gguf)$`)
-
-func shardBase(name string) string {
-	return shardPattern.ReplaceAllString(name, "$1")
-}
-
-// removeDownloadFile 删除目标文件及同目录、同基线的分片；目录空了顺手删掉。
-// roots 是允许删除的范围（模型目录 + 下载位置），范围外一律拒绝。
-func removeDownloadFile(dest string, roots []string) (int, error) {
-	if strings.TrimSpace(dest) == "" {
-		return 0, fmt.Errorf("这条任务没有记录落盘路径")
-	}
-	abs, err := filepath.Abs(dest)
-	if err != nil {
-		return 0, fmt.Errorf("路径非法")
-	}
-	if !safeUnder(abs, roots) {
-		return 0, fmt.Errorf("文件不在模型目录内，已拒绝删除")
-	}
-	dir := filepath.Dir(abs)
-	base := shardBase(filepath.Base(abs))
-	names := []string{filepath.Base(abs)}
-	if ents, err := os.ReadDir(dir); err == nil {
-		for _, e := range ents {
-			if e.IsDir() {
-				continue
-			}
-			if shardBase(e.Name()) == base {
-				names = append(names, e.Name())
-			}
-		}
-	}
-	removed := 0
-	seen := map[string]bool{}
-	for _, n := range names {
-		if seen[n] {
-			continue
-		}
-		seen[n] = true
-		if err := os.Remove(filepath.Join(dir, n)); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return removed, fmt.Errorf("删除 %s 失败：%v", n, err)
-		}
-		removed++
-	}
-	// 仓库目录空了就往上逐级删，直到碰到模型根目录为止；非空时 os.Remove 失败，停手即可。
-	for d := dir; !isRootDir(d, roots); {
-		if err := os.Remove(d); err != nil {
-			break
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			break
-		}
-		d = parent
-	}
-	return removed, nil
-}
-
-// isRootDir 报告 dir 是否就是某个允许范围的根，根目录本身不能删。
-func isRootDir(dir string, roots []string) bool {
-	for _, r := range roots {
-		if strings.TrimSpace(r) == "" {
-			continue
-		}
-		if abs, err := filepath.Abs(r); err == nil && pathutil.Equal(abs, dir) {
-			return true
-		}
-	}
-	return false
-}
+// 下载文件与分片清理统一使用 hub.RemoveJobFiles（含沙箱根校验与空目录回收）。
 
 // ---------- 配置导出 ----------
 
