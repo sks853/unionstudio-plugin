@@ -1,0 +1,20 @@
+{
+  "id": "use-hub",
+  "name": "模型仓库",
+  "version": "0.10.0",
+  "description": "USE 模型仓库域：仓库容器、社区来源与下载队列（拆分迁移中，暂未挂载页面菜单）。",
+  "names": { "en": "Model Hub" },
+  "descriptions": { "en": "USE repository domain: hub containers, community sources and download queue (split in progress, no page menu yet)." },
+  "kind": "service",
+  "entry": "use-hub.exe",
+  "ui": {
+    "mode": "custom"
+  },
+  "capabilities": ["model-hub"],
+  "service": {
+    "ports": [
+      { "name": "http", "label": "HTTP 端口", "default": 18103 }
+    ],
+    "heartbeat_sec": 15
+  }
+}

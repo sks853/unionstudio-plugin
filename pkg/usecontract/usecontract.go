@@ -115,10 +115,11 @@ type JobSummary struct {
 	Progress int    `json:"progress"`
 }
 
-// JobsResult 是 OpHubJobs 的返回。
+// JobsResult 是 OpHubJobs 的返回。Recent 不带 omitempty：
+// 空队列也稳定输出 []，避免调用方拿到缺字段/null 后还要分支。
 type JobsResult struct {
 	Active int          `json:"active"`
 	Done   int          `json:"done"`
 	Failed int          `json:"failed"`
-	Recent []JobSummary `json:"recent,omitempty"`
+	Recent []JobSummary `json:"recent"`
 }

@@ -226,14 +226,9 @@ func packDir(p config.HubPlugin, cfgDir string) string {
 }
 
 // downloadRoot 是插件下载的落盘根目录：设置里指定的下载位置优先，没填就用第一个模型目录。
+// 目录回退规则与未来独立 use-hub 进程共用 hub.ResolveDownloadDir，避免两处不一致。
 func downloadRoot(cfg config.Config) string {
-	if dir := strings.TrimSpace(cfg.DownloadDir); dir != "" {
-		return dir
-	}
-	if len(cfg.ModelDirs) > 0 {
-		return cfg.ModelDirs[0]
-	}
-	return ""
+	return hub.ResolveDownloadDir(cfg.DownloadDir, cfg.ModelDirs, "")
 }
 
 // pluginCommand 算出插件该执行什么：
