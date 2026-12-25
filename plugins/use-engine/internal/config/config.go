@@ -123,24 +123,13 @@ func Load(path string) (Config, error) {
 	// 旧配置把魔搭令牌单独放在 modelscope_token；现在令牌是插件自己的配置项，
 	// 读进来就搬过去，免得用户以为令牌还在生效。
 	if cfg.ModelScopeToken != "" {
-		for i := range cfg.HubPlugins {
-			if cfg.HubPlugins[i].ID == DefaultHubSource {
-				if cfg.HubPlugins[i].Config == nil {
-					cfg.HubPlugins[i].Config = map[string]string{}
-				}
-				if cfg.HubPlugins[i].Config["token"] == "" {
-					cfg.HubPlugins[i].Config["token"] = cfg.ModelScopeToken
-				}
-			}
-		}
+		hubcfg.MigrateTopLevelToken(cfg.HubPlugins, cfg.ModelScopeToken)
 		cfg.ModelScopeToken = ""
 	}
 	// 老配置里的单令牌字段并入插件配置表；再尝试把「只写了命令」的老条目
 	// 认领到 plugins/<id>/ 下，让它们也能用上包里的参数面板。
-	for i := range cfg.HubPlugins {
-		migrateLegacyToken(&cfg.HubPlugins[i])
-	}
-	if cfg.adoptPluginDirs(filepath.Dir(path)) {
+	hubcfg.MigrateAllTokens(cfg.HubPlugins)
+	if hubcfg.AdoptPluginDirs(&cfg.HubPlugins, filepath.Dir(path)) {
 		cfg.dirty = true
 	}
 	if raw.MaxInstances > 0 {
@@ -214,67 +203,14 @@ func (c *Config) normalize() {
 	}
 	c.ModelDirs = cleanModelDirs(c.ModelDirs)
 	c.RuntimeDirs = cleanDirs(c.RuntimeDirs)
-	c.HubPlugins = cleanHubPlugins(c.HubPlugins)
-	c.HubDefault = strings.TrimSpace(c.HubDefault)
-	// 默认来源必须真实存在。指向一个不存在的插件就置空，由前端取列表第一个；
-	// 硬塞回某个固定来源会出现「下拉里选不到、状态栏却写着它」的矛盾。
-	if c.HubDefault != "" && !hasHubPlugin(c.HubPlugins, c.HubDefault) {
-		c.HubDefault = ""
-	}
+	// 仓库插件清洗与默认来源校正规则统一在 hubcfg，独立 use-hub 进程共用一份。
+	hubcfg.NormalizeSelection(&c.HubPlugins, &c.HubDefault)
 }
 
-// SeedDefaultPlugin 在首次运行时把随程序发布的默认社区插件写进配置。
-// 返回 true 表示配置有变化，调用方负责落盘。
-//
-// 优先认 plugins/<id>/plugin.json 这种打包形态（参数面板由清单提供）；
-// 目录不存在时退回「直接写可执行文件名」的老形态，保证单独放一个 exe 也能跑。
-//
-// 用户删掉它之后不会再被加回来：HubSeeded 一旦置位就一直保持。
+// SeedDefaultPlugin 在首次运行时登记随包默认来源；规则见 hubcfg.SeedDefaultSource。
+// 返回 true 表示配置有变化，调用方负责落盘。HubSeeded 一旦置位，用户删除后不再加回。
 func SeedDefaultPlugin(c *Config, cfgDir, exeName string) bool {
-	if c.HubSeeded {
-		return false
-	}
-	c.HubSeeded = true
-	if hasPluginID(c.HubPlugins, DefaultHubSource) {
-		return true
-	}
-	dir := filepath.Join(cfgDir, "plugins", DefaultHubSource)
-	if _, err := os.Stat(filepath.Join(dir, manifestName)); err == nil {
-		m := readManifestLite(dir)
-		name := m.Name
-		if name == "" {
-			name = DefaultHubName
-		}
-		entry := m.Entry
-		if entry == "" {
-			entry = exeName
-		}
-		timeout := m.TimeoutSec
-		if timeout <= 0 {
-			timeout = DefaultPluginTimeout
-		}
-		c.HubPlugins = append(c.HubPlugins, HubPlugin{
-			ID:         DefaultHubSource,
-			Name:       name,
-			Kind:       m.Kind,
-			Dir:        filepath.ToSlash(filepath.Join("plugins", DefaultHubSource)),
-			Entry:      entry,
-			TimeoutSec: timeout,
-			Config:     map[string]string{},
-		})
-	} else {
-		c.HubPlugins = append(c.HubPlugins, HubPlugin{
-			ID:         DefaultHubSource,
-			Name:       DefaultHubName,
-			Command:    exeName,
-			TimeoutSec: DefaultPluginTimeout,
-			Config:     map[string]string{},
-		})
-	}
-	if c.HubDefault == "" {
-		c.HubDefault = DefaultHubSource
-	}
-	return true
+	return hubcfg.SeedDefaultSource(&c.HubPlugins, &c.HubSeeded, &c.HubDefault, cfgDir, exeName)
 }
 
 // 仓库域常量统一来自 hubcfg；保留本包短名/导出名以减少既有调用点改动。
@@ -285,115 +221,19 @@ const (
 	DefaultContainerName = hubcfg.DefaultContainerName
 )
 
-// SeedContainer 在首次运行时登记随包发布的默认容器。
-// 返回 true 表示配置有变化，调用方负责落盘。
-//
-// 容器只是一个页面声明：包里没有可执行文件，平台只读清单拿名字，
-// 所以这里只写一条目录条目，不写 entry。包本身由调用方先解到
-// <配置目录>/plugins/<id>/（沿用插件包的解压流程）。
-//
-// 沿用「只种一次」语义：hub_core_seeded 一旦置位就不再回来，
-// 用户删掉容器后不会在下次启动时又冒出来。包不存在时不登记——宁可没有这一页，
-// 也不要留一个指向空目录的条目。
+// SeedContainer 在首次运行时登记随包默认容器；规则见 hubcfg.SeedContainer。
+// 返回 true 表示配置有变化，调用方负责落盘。HubCoreSeeded 置位后用户删除不再加回；
+// 包不存在时只置标志、不登记空目录条目。
 func SeedContainer(c *Config, cfgDir string) bool {
-	if c.HubCoreSeeded {
-		return false
-	}
-	c.HubCoreSeeded = true
-	if hasPluginID(c.HubPlugins, DefaultContainerID) {
-		return true
-	}
-	dir := filepath.Join(cfgDir, "plugins", DefaultContainerID)
-	if _, err := os.Stat(filepath.Join(dir, manifestName)); err != nil {
-		return true
-	}
-	m := readManifestLite(dir)
-	name := m.Name
-	if name == "" {
-		name = DefaultContainerName
-	}
-	timeout := m.TimeoutSec
-	if timeout <= 0 {
-		timeout = DefaultPluginTimeout
-	}
-	c.HubPlugins = append(c.HubPlugins, HubPlugin{
-		ID:         DefaultContainerID,
-		Name:       name,
-		Kind:       kindRepoContainer,
-		Dir:        filepath.ToSlash(filepath.Join("plugins", DefaultContainerID)),
-		TimeoutSec: timeout,
-		Config:     map[string]string{},
-	})
-	return true
+	return hubcfg.SeedContainer(&c.HubPlugins, &c.HubCoreSeeded, cfgDir)
 }
 
-// manifestLite 是种子阶段读取的清单字段，定义在 hubcfg。
-type manifestLite = hubcfg.ManifestLite
-
-func readManifestLite(dir string) manifestLite {
-	return hubcfg.ReadManifestLite(dir)
-}
-
-// migrateLegacyToken 把旧版单令牌字段并入插件配置表（实现见 hubcfg）。
-func migrateLegacyToken(p *HubPlugin) {
-	hubcfg.MigrateLegacyToken(p)
-}
-
-// adoptPluginDirs 把只写了命令的老条目认领到 plugins/<id>/：
-// 目录里有 plugin.json 就补上 Dir / Entry / 名字 / 超时，
-// 于是老配置也能直接用上包里的参数面板，不用手工重建。
-func (c *Config) adoptPluginDirs(cfgDir string) bool {
-	changed := false
-	for i := range c.HubPlugins {
-		p := &c.HubPlugins[i]
-		if p.Dir != "" || p.ID == "" {
-			continue
-		}
-		dir := filepath.Join(cfgDir, "plugins", p.ID)
-		if _, err := os.Stat(filepath.Join(dir, manifestName)); err != nil {
-			continue
-		}
-		m := readManifestLite(dir)
-		p.Dir = filepath.ToSlash(filepath.Join("plugins", p.ID))
-		if m.Kind != "" {
-			p.Kind = m.Kind
-		}
-		if m.Entry != "" {
-			p.Entry = m.Entry
-			p.Command = ""
-		}
-		if p.Name == "" {
-			p.Name = m.Name
-		}
-		if m.TimeoutSec > 0 && p.TimeoutSec <= 0 {
-			p.TimeoutSec = m.TimeoutSec
-		}
-		changed = true
-	}
-	return changed
-}
-
-// 默认来源/超时等常量统一来自 hubcfg，保留导出名兼容既有调用。
+// 默认来源/超时等常量统一来自 hubcfg，保留导出名兼容包内测试与既有调用。
 const (
 	DefaultHubSource     = hubcfg.DefaultSource
 	DefaultHubName       = hubcfg.DefaultSourceName
 	DefaultPluginTimeout = hubcfg.DefaultPluginTimeout
 )
-
-// cleanHubPlugins 清洗规则见 hubcfg.CleanPlugins。
-func cleanHubPlugins(in []HubPlugin) []HubPlugin {
-	return hubcfg.CleanPlugins(in)
-}
-
-// hasPluginID 见 hubcfg.HasID。
-func hasPluginID(list []HubPlugin, id string) bool {
-	return hubcfg.HasID(list, id)
-}
-
-// hasHubPlugin 见 hubcfg.HasEnabled。
-func hasHubPlugin(list []HubPlugin, id string) bool {
-	return hubcfg.HasEnabled(list, id)
-}
 
 // isCapacityLevel 判断档位字符串是否属于那五个合法取值。
 func isCapacityLevel(s string) bool {
@@ -529,23 +369,10 @@ func (c Config) Validate() error {
 			return errors.New("下载位置要放在模型目录里：填模型目录本身或它的子目录")
 		}
 	}
-	for _, p := range c.HubPlugins {
-		if !validPluginID(p.ID) {
-			return fmt.Errorf("来源标识 %q 不合法：只能用字母、数字、下划线和短横线", p.ID)
-		}
-		if strings.TrimSpace(p.Dir) == "" && strings.TrimSpace(p.Command) == "" {
-			return fmt.Errorf("来源 %s 既没有插件目录也没有命令", p.ID)
-		}
-		if p.TimeoutSec < 1 || p.TimeoutSec > 600 {
-			return fmt.Errorf("来源 %s 的超时请填 1..600 秒", p.ID)
-		}
+	if err := hubcfg.ValidatePlugins(c.HubPlugins); err != nil {
+		return err
 	}
 	// 默认来源指向被停用或不存在的插件不算错误：normalize 会把它置空，
 	// 由前端选列表里的第一个；停用一个插件不该连带让整次保存失败。
 	return nil
-}
-
-// validPluginID 字符集校验见 hubcfg.ValidID。
-func validPluginID(s string) bool {
-	return hubcfg.ValidID(s)
 }
