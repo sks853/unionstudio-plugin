@@ -72,14 +72,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "监听 "+addr+" 失败: "+err.Error())
 		os.Exit(1)
 	}
-	root := http.NewServeMux()
-	// 业务 API 与健康检查仍由 hubsvc 自己的 mux 提供；按前缀挂载并保留原始路径。
-	root.Handle("/api/", svc.Handler())
-	root.Handle("/health", svc.Handler())
-	root.Handle("GET /engine/assets/",
-		http.StripPrefix("/engine/assets/", http.FileServerFS(webui.Assets())))
-	root.HandleFunc("GET /", serveHubPage)
-	go func() { _ = http.Serve(ln, root) }()
+	go func() { _ = http.Serve(ln, newRootHandler(svc)) }()
 
 	sdk.ServeService(func(req plugin.Request, host *sdk.Host) plugin.Response {
 		// 首帧即宿主通道；绑定后下载等 HTTP 请求才能经 plugin.call 取模型目录。
@@ -91,9 +84,30 @@ func main() {
 	})
 }
 
+// newRootHandler 装配对外 HTTP 路由：hubsvc 的 API/健康检查、共享静态资源与
+// 仓库页面外壳。抽成独立函数便于在测试里真正构建一次 mux——路由 pattern 冲突
+// 只在注册期 panic，编译期发现不了。
+func newRootHandler(svc *hubsvc.Service) http.Handler {
+	mux := http.NewServeMux()
+	// 全部使用不带 HTTP 方法的 pattern：Go ServeMux 里「GET /」这类带方法的根
+	// 子树，会与无方法的 /api/ 在方法和路径两个维度各有胜负而被判冲突 panic。
+	// 同维度下纯按路径最长匹配，/api/、/health、/engine/assets/ 自然优先于 /。
+	mux.Handle("/api/", svc.Handler())
+	mux.Handle("/health", svc.Handler())
+	mux.Handle("/engine/assets/",
+		http.StripPrefix("/engine/assets/", http.FileServerFS(webui.Assets())))
+	mux.HandleFunc("/", serveHubPage)
+	return mux
+}
+
 // serveHubPage 输出仓库工作台外壳。use-hub 只有 hub 一屏，未知 view 也统一回落到它，
 // 使内核 /plugin/use-hub/?view=hub 与不带参数直访都能打开。
 func serveHubPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
