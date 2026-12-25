@@ -101,7 +101,7 @@ func main() {
 				OK:           true,
 				Name:         "模型引擎",
 				Version:      version,
-				Capabilities: []string{"model-runtime", "model-hub", usecontract.OpModelsPaths},
+				Capabilities: []string{"model-runtime", "model-hub", usecontract.OpModelsPaths, usecontract.OpModelsRescan},
 			}
 		}
 		// 模型/下载目录权威：use-hub 下载前经宿主 plugin.call 读取。
@@ -109,6 +109,20 @@ func main() {
 			raw, err := json.Marshal(srv.ModelPaths())
 			if err != nil {
 				return plugin.Response{OK: false, Error: "目录信息序列化失败: " + err.Error()}
+			}
+			return plugin.Response{OK: true, Data: raw}
+		}
+		// 下载完成后的增量扫描通知：受理即返回，实际扫描在 Server 内异步进行。
+		if req.Op == usecontract.OpModelsRescan {
+			var rq usecontract.RescanRequest
+			if len(req.Args) > 0 {
+				if err := json.Unmarshal(req.Args, &rq); err != nil {
+					return plugin.Response{OK: false, Error: "models.rescan 参数不是合法 JSON: " + err.Error()}
+				}
+			}
+			raw, err := json.Marshal(srv.RequestRescan(rq))
+			if err != nil {
+				return plugin.Response{OK: false, Error: "扫描结果序列化失败: " + err.Error()}
 			}
 			return plugin.Response{OK: true, Data: raw}
 		}

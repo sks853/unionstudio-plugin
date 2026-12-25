@@ -15,7 +15,7 @@
       { "id": "models", "label": "本地模型", "labels": { "en": "Local models" }, "icon": "▤", "order": 30 }
     ]
   },
-  "capabilities": ["model-runtime", "model-hub", "models.paths"],
+  "capabilities": ["model-runtime", "model-hub", "models.paths", "models.rescan"],
   "service": {
     "ports": [
       { "name": "http", "label": "HTTP 端口", "default": 18101 }

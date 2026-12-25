@@ -105,6 +105,29 @@ func (s *Server) ModelPaths() usecontract.Paths {
 	}
 }
 
+// RequestRescan 受理一次“有新文件落盘”的重扫请求：使短扫描缓存失效并在后台
+// 预热，立即返回 Queued，不阻塞 plugin.call（与 usecontract.RescanResult 约定一致）。
+//
+// paths 目前表达“优先扫描的文件/目录”，但 model.Scan 按已配置模型目录整体做
+// 增量枚举（仅读目录与 GGUF 元数据，成本低），因此这里不做单文件定向；保留
+// 入参是为了契约稳定与后续定向扫描。
+func (s *Server) RequestRescan(_ usecontract.RescanRequest) usecontract.RescanResult {
+	s.mu.Lock()
+	dirs := append([]string(nil), s.cfg.ModelDirs...)
+	s.mu.Unlock()
+	invalidateModelScanCache()
+	go func() { _, _, _ = s.scanModels() }()
+	return usecontract.RescanResult{Queued: true, ModelDirs: dirs}
+}
+
+// invalidateModelScanCache 清空 10 秒扫描缓存，使下一次 scanModels 真正读盘。
+func invalidateModelScanCache() {
+	scanCache.mu.Lock()
+	scanCache.key = ""
+	scanCache.at = time.Time{}
+	scanCache.mu.Unlock()
+}
+
 // DetectRuntimes 读取（或重新探测）本机运行时。force=false 时走缓存，
 // 不会为了识别运行时去起一堆 llama-server --version 子进程。
 func (s *Server) DetectRuntimes(force bool) {
