@@ -110,6 +110,10 @@ type Downloads struct {
 	// root 是插件下载的落盘根目录：插件只能往里写相对路径。
 	// 界面发起的下载仍按用户在设置里选的模型目录走，两者互不影响。
 	root string
+	// onFinish 在下载 worker 进入终态（done/failed/canceled）后被同步回调，
+	// 供上层挂“下载完成→通知模型域扫描”。由 mu 保护；回调内不得长时间阻塞，
+	// 需要异步处理时实现方自行 go。nil 时不调用。
+	onFinish func(Job)
 }
 
 // NewDownloads 创建下载队列；parallel 小于等于 0 时同时跑 2 个任务。
@@ -136,6 +140,26 @@ func (d *Downloads) RootDir() string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.root
+}
+
+// SetOnFinish 注册下载终态回调；传 nil 清除。回调在下载 worker 协程内执行，
+// 实现方需要异步/耗时处理时应自行 go，避免占用下载并发槽。
+func (d *Downloads) SetOnFinish(f func(Job)) {
+	d.mu.Lock()
+	d.onFinish = f
+	d.mu.Unlock()
+}
+
+// notifyFinish 在任务终态落定后把快照交给上层回调；回调 panic 不影响下载器。
+func (d *Downloads) notifyFinish(j *Job) {
+	d.mu.Lock()
+	cb := d.onFinish
+	d.mu.Unlock()
+	if cb == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	cb(j.snapshot())
 }
 
 // DownloadRequest 是一次下载的完整描述。
@@ -220,6 +244,8 @@ func (d *Downloads) Enqueue(req DownloadRequest) (Job, error) {
 			}
 		}
 		job.mu.Unlock()
+		// 终态回调（成功/失败/取消）；上层按 State 决定是否通知模型域。
+		d.notifyFinish(job)
 	}()
 	return job.snapshot(), nil
 }

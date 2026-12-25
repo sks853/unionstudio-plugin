@@ -41,7 +41,9 @@ type Service struct {
 
 	// paths 是模型/下载目录权威来源（经 plugin.call 调 use-engine）。
 	// 默认为绑定宿主后的 plugin.call 实现；测试可经 SetPathsProvider 替换。
-	paths  PathsProvider
+	paths PathsProvider
+	// rescan 在下载成功落盘后通知模型域增量扫描；测试可经 SetRescanFunc 替换。
+	rescan RescanFunc
 	hostMu sync.RWMutex
 	host   *sdk.Host
 }
@@ -70,6 +72,9 @@ func New(downloadsDir, cfgDir string, st *hubstore.Settings) (*Service, error) {
 		settings: st,
 	}
 	s.paths = pathsFunc(s.hostModelsPaths)
+	s.rescan = s.hostModelsRescan
+	// 下载成功落盘后跨插件通知模型域重扫；通知本身在回调内异步执行。
+	dl.SetOnFinish(s.handleJobFinished)
 	s.reloadLocked()
 	return s, nil
 }
