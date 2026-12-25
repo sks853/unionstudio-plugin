@@ -52,8 +52,6 @@ func main() {
 	}
 
 	cfgPath := filepath.Join(dataDir, "engine.json")
-	exePath, _ := os.Executable()
-	exeDir := filepath.Dir(exePath)
 	cfgExisted := true
 	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
 		cfgExisted = false
@@ -65,10 +63,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 把随包的 hub 容器与默认来源释放到数据目录，并完成一次性种子登记；
-	// 全新数据目录同时把默认 engine.json 落盘。用户删除来源后不会被加回。
-	seedBundledHub(exeDir, dataDir)
-	if registerHubSeeds(&cfg, dataDir) || !cfgExisted {
+	// 全新数据目录落盘默认 engine.json。仓库容器与社区来源（modelscope 等）的
+	// 释放、登记与下载队列已归 use-hub 插件，本进程不再播种 hub 插件。
+	if !cfgExisted {
 		if serr := config.Save(cfgPath, cfg); serr != nil {
 			fmt.Fprintln(os.Stderr, "写入引擎配置失败: "+serr.Error())
 		}
